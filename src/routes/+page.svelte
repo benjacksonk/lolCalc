@@ -458,7 +458,7 @@
         margin: -1px 0;
         background: linear-gradient(in oklab to bottom, 
             colors.hcl("blue", 2, 8), 
-            colors.hcl("aqua", 2, 11), 
+            colors.hcl("blue", 2, 11), 
             colors.hcl("blue", 2, 7)
         );
         overflow: hidden;

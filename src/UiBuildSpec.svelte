@@ -206,12 +206,8 @@
 <style lang="scss">
     .UiBuildSpec {
         grid-column: span 3;
-        background: linear-gradient(in oklab to bottom,
-            colors.hcl("blue", 0, 3),
-            colors.$lol-darkness,
-        );
         display: grid;
-        grid-template: 1fr / subgrid;
+        grid-template: max-content / subgrid;
         align-content: center;
     }
     
