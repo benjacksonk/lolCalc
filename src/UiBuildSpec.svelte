@@ -51,10 +51,10 @@
 <div class="UiBuildSpec">
     <div class="itemSlotGrid">
         {#each buildConfig.itemSlots as itemSlot, i}
-        <UiAffectorPopTipButton affector={itemSlot.item} size={4} classes={"background-none border-none unround"}>
+        <UiAffectorPopTipButton affector={itemSlot.item} size={4} classes={"background-none border-none r-0"}>
             <div class="merchItems">
                 {#each merchItems as merchItem, j (merchItem.name)}
-                <UiAffectorPopTipButton affector={merchItem} size={4} classes={"background-none border-none unround"} onmousedown={(e) => itemSlot.item = merchItem }/>
+                <UiAffectorPopTipButton affector={merchItem} size={4} classes={"background-none border-none r-0"} onmousedown={(e) => itemSlot.item = merchItem }/>
                 {/each}
             </div>
         </UiAffectorPopTipButton>
@@ -63,7 +63,7 @@
     
     {#snippet affectorIconList(affectors: ReadonlyArray<Affector>, size: 0|1|2|3|4|5|6|7|8|9)}
     {#if affectors.length > 0}
-    <div class="affectorIconList height-stretch width-stretch display-column">
+    <div class="affectorIconList h-stretch w-stretch display-column">
         {#each affectors as affector}
         <UiIcon {size} src={affector.icon} alt={affector.name} background={"transparent"}/>
         {/each}
@@ -76,10 +76,10 @@
         <button { ...props }
         style:--zoom={1} 
         style:padding={"0 8px"}
-        class="background-none border-none unround display-column size-stretch" 
+        class="background-none border-none r-0 display-column hw-stretch" 
         onclick={ (e) => buildConfigs.splice(buildIndex, 0, new BuildConfig(buildConfig)) }
         >
-            <div class="affectorIconList height-stretch width-stretch display-column">
+            <div class="affectorIconList h-stretch w-stretch display-column">
                 {#if buildConfig.quest != Quest.nothing}
                 <UiIcon size={1} src={buildConfig.quest.icon} alt={buildConfig.quest.name} background={"transparent"}/>
                 {/if}
@@ -105,7 +105,7 @@
         {#snippet trigger({ props })}
         <button { ...props }
         style:--zoom={1}
-        class={"runeSpecButtonContents display-row background-none border-none unround"}>
+        class={"runeSpecButtonContents display-row background-none border-none r-0"}>
             {#if buildConfig.runeSet.equippedRunes.filter(rune => rune != Rune.nothing && !(rune instanceof Keystone)).length > 0}
                 {@render affectorIconList(buildConfig.runeSet.primaries.slice(1).filter(rune => rune !== Rune.nothing), 1)}
                 {@render affectorIconList(buildConfig.runeSet.secondaries.filter(rune => rune !== Rune.nothing), 1)}
@@ -117,16 +117,16 @@
         {/snippet}
         
         {#snippet popoverContent()}
-        <div class="runeTreesSpec display-row size-max">
+        <div class="runeTreesSpec display-row hw-max">
             {#snippet runeTreeSpec(tree:"primary"|"secondary"|"shards", iconSize: 0|1|2|3|4|5|6|7|8|9)}
-            <div class="runeTreeSpec display-column width-max height-stretch">
+            <div class="runeTreeSpec display-column w-max h-stretch">
                 {#if tree == "shards"}
-                <div class="questSelector display-row width-stretch height-max">
+                <div class="questSelector display-row w-stretch h-max">
                     {#each Quest.all.filter(quest => quest != Quest.nothing) as quest}
                     <UiPopTipButton tooltipHeader={quest.name}>
                         {#snippet trigger({ props })}
                         <button {...props}
-                        class={`questSlot background-none border-none unround size-stretch ${quest.name.toLowerCase()}`}
+                        class={`questSlot background-none border-none r-0 hw-stretch ${quest.name.toLowerCase()}`}
                         class:equipped={quest == buildConfig.quest}
                         onmousedown={(e) => buildConfig.quest = (buildConfig.quest == quest ? Quest.nothing : quest)}
                         >
@@ -137,12 +137,12 @@
                     {/each}
                 </div>
                 {:else}
-                <div class="treeSelector display-row width-stretch height-max">
+                <div class="treeSelector display-row w-stretch h-max">
                     {#each RuneTree.all.filter(tree => (tree.branches[0].runes[0] instanceof Runestone)) as runeTree}
                     <UiPopTipButton tooltipHeader={runeTree.name}>
                         {#snippet trigger({ props })}
                         <button {...props}
-                        class={`treeSlot background-none border-none unround size-stretch ${runeTree.name.toLowerCase()}`}
+                        class={`treeSlot background-none border-none r-0 hw-stretch ${runeTree.name.toLowerCase()}`}
                         class:equipped={runeTree == (tree == "primary" ? buildConfig.runeSet.primaryTree : buildConfig.runeSet.secondaryTree)}
                         onmousedown={(e) => (tree == "primary" ? (buildConfig.runeSet.primaryTree = runeTree) : (buildConfig.runeSet.secondaryTree = runeTree))}
                         >
@@ -156,12 +156,12 @@
 
                 <div class={`runeSelectors ${(tree == "primary" ? buildConfig.runeSet.primaryTree : tree == "secondary" ? buildConfig.runeSet.secondaryTree : RuneTree.shardTree).name.toLowerCase()}`}>
                     {#each (tree == "primary" ? buildConfig.runeSet.primaryTree.branches : tree == "secondary" ? buildConfig.runeSet.secondaryTree.branches.slice(1) : RuneTree.shardTree.branches) as branch, branchIndex}
-                    <div class={`runeSelector display-row width-stretch height-max ${branch.tree.name.toLowerCase()}`} class:keystoneSelector={branch.runes.some(rune => rune instanceof Keystone)}>
+                    <div class={`runeSelector display-row w-stretch h-max ${branch.tree.name.toLowerCase()}`} class:keystoneSelector={branch.runes.some(rune => rune instanceof Keystone)}>
                         {#each (tree == "primary" ? buildConfig.runeSet.primaryTree : tree == "secondary" ? buildConfig.runeSet.secondaryTree : RuneTree.shardTree).branches[branchIndex + (tree == "primary" || tree == "shards" ? 0 : 1)].runes as rune, runeIndex}
                         <UiPopTipButton tooltipHeader={rune.name}>
                             {#snippet trigger({ props })}
                             <button { ...props }
-                            class={`runeSlot background-none border-none round`}
+                            class={`runeSlot background-none border-none r-1d`}
                             class:keystoneSlot={rune instanceof Keystone}
                             class:shardSlot={rune instanceof Shard}
                             class:equipped={(tree == "primary" ? buildConfig.runeSet.primaries : tree == "secondary" ? buildConfig.runeSet.secondaries : buildConfig.runeSet.shards).includes(rune)}
@@ -171,7 +171,7 @@
                                 src={rune.icon} 
                                 alt={rune.name} 
                                 background={"transparent"}
-                                classes={`round`}
+                                classes={`r-1d`}
                                 />
                             </button>
                             {/snippet}

@@ -25,14 +25,14 @@
             </div>
         </div>
         
-        <UiIcon size={9} src={champ.icon} alt="" classes="semiround lightSheerBorder"/>
+        <UiIcon size={9} src={champ.icon} alt="" classes="r-min lightSheerBorder"/>
     </div>
     <div class="abilityControls">
         {#each champ.abilities as ability, i}
         <div class="abilityControl">
-            <UiIcon size={5} src={ability.icon ?? ""} alt="" classes="semiround lightSheerBorder"/>
+            <UiIcon size={5} src={ability.icon ?? ""} alt="" classes="r-min lightSheerBorder"/>
             
-            <input class="levelControl abilityLevelControl semiround" 
+            <input class="levelControl abilityLevelControl r-min" 
             type="number" min="0" max="5" step="1" defaultValue="0"
             bind:value={
             () => abilityRanks.get(ability),

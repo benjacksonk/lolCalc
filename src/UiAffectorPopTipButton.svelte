@@ -34,7 +34,7 @@
 <UiPopTipButton tooltipHeader={affector.name}>
     {#snippet trigger({ props })}
     <button style:--zoom={zoom} { ...props } class={classes} {...rest}>
-        <UiIcon {size} src={affector.icon} alt={affector.name} classes={"unround"}/>
+        <UiIcon {size} src={affector.icon} alt={affector.name} classes={"r-0"}/>
     </button>
     {/snippet}
 

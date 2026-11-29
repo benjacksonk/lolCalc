@@ -97,44 +97,6 @@ button[interestfor] {
     interest-delay: 0s;
 }
 
-.background-none {
-    background: none;
-}
-
-.border-none {
-    border: none;
-}
-
-.lightSheer, .lightSheerBackground {
-    background: #fff1;
-}
-.lightSheer, .lightSheerBorder {
-    border: 2px solid #fff1;
-}
-.lightSheerOutline {
-    outline: 2px solid #fff1;
-}
-
-.sheer, .sheerBackground {
-    background: #7771;
-}
-.sheer, .sheerBorder {
-    border: 2px solid #7771;
-}
-.sheerOutline {
-    outline: 2px solid #7771;
-}
-
-.darkSheer, .darkSheerBackground {
-    background: #0001;
-}
-.darkSheer, .darkSheerBorder {
-    border: 2px solid #0001;
-}
-.darkSheerOutline {
-    outline: 2px solid #0001;
-}
-
 [popover] {
     position-area: bottom;
     position-try-fallbacks: top, right, left;
@@ -177,19 +139,20 @@ button:not([disabled]),
     }
 }
 
-.invisible {
-    visibility: hidden;
-}
+.h-fit, .hw-fit { height: fit-content; }
+.h-max, .hw-max { height: max-content; }
+.h-min, .hw-min { height: min-content; }
+.h-stretch, .hw-stretch { height: stretch; }
 
-.unround {
-    border-radius: 0;
-}
-.semiround {
-    border-radius: calc(6px + 1%);
-}
-.round {
-    border-radius: 9999px;
-}
+.w-fit, .hw-fit { width: fit-content; }
+.w-max, .hw-max { width: max-content; }
+.w-min, .hw-min { width: min-content; }
+.w-stretch, .hw-stretch { width: stretch; }
+
+.r-0 { border-radius: 0; }
+.r-1d { border-radius: 9999px; }
+.r-2d { border-radius: 50%; }
+.r-min { border-radius: calc(6px + 1%); }
 
 .display-column {
     display: flex;
@@ -208,28 +171,44 @@ button:not([disabled]),
     flex-flow: row wrap;
 }
 
-.width-stretch, .size-stretch {
-    width: stretch;
-}
-.width-fit, .size-fit {
-    width: fit-content;
-}
-.width-min, .size-min {
-    width: min-content;
-}
-.width-max, .size-max {
-    width: max-content;
+.invisible {
+    visibility: hidden;
 }
 
-.height-stretch, .size-stretch {
-    height: stretch;
+.background-none {
+    background: none;
 }
-.height-fit, .size-fit {
-    height: fit-content;
+
+.border-none {
+    border: none;
 }
-.height-min, .size-min {
-    height: min-content;
+
+.lightSheer, .lightSheerBackground {
+    background: #fff1;
 }
-.height-max, .size-max {
-    height: max-content;
+.lightSheer, .lightSheerBorder {
+    border: 2px solid #fff1;
+}
+.lightSheerOutline {
+    outline: 2px solid #fff1;
+}
+
+.sheer, .sheerBackground {
+    background: #7771;
+}
+.sheer, .sheerBorder {
+    border: 2px solid #7771;
+}
+.sheerOutline {
+    outline: 2px solid #7771;
+}
+
+.darkSheer, .darkSheerBackground {
+    background: #0001;
+}
+.darkSheer, .darkSheerBorder {
+    border: 2px solid #0001;
+}
+.darkSheerOutline {
+    outline: 2px solid #0001;
 }

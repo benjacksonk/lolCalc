@@ -26,7 +26,7 @@
 
 <div class="UiAffectorSequence">
     {#each affectorQueue as affector, i}
-    <UiAffectorPopTipButton {affector} size={4} classes={"background-none border-none unround"} onmousedown={(e) => { 
+    <UiAffectorPopTipButton {affector} size={4} classes={"background-none border-none r-0"} onmousedown={(e) => { 
         e.preventDefault(); 
         removeAffectorApplication(i); 
     }}/>
@@ -34,7 +34,7 @@
 
     <UiPopTipButton tooltipHeader="Add Action">
         {#snippet trigger({ props })}
-        <button { ...props } class={"size-stretch"}>
+        <button { ...props } class={"hw-stretch"}>
             <span>＋</span>
         </button>
         {/snippet}
@@ -44,7 +44,7 @@
             {#each affectorOptions as affector, j (affector.name)}
             <UiAffectorPopTipButton {affector} 
             size={5} 
-            classes={"background-none border-none unround"} 
+            classes={"background-none border-none r-0"} 
             onmousedown={(e) => { 
                 e.preventDefault(); 
                 appendAffectorApplication(affector); 

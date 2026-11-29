@@ -34,7 +34,7 @@
 <div class="UiTargetSpec">
     <UiPopTipButton tooltipHeader={targetChampProfile?.name ?? customTargetChampName}>
         {#snippet trigger({ props })}
-        <button { ...props } class="champButton background-none border-none semiround lightSheerBorder">
+        <button { ...props } class="champButton background-none border-none r-min lightSheerBorder">
             <div class="champIconWrapper" class:targetChampIconOverlay={usesCustomProfile}>
                 <UiIcon size={9} 
                 src={targetChampProfile?.icon ?? "https://wiki.leagueoflegends.com/en-us/images/On_Duty%21.png"} 
@@ -49,7 +49,7 @@
             <UiPopTipButton tooltipHeader={champ?.name ?? customTargetChampName}>
                 {#snippet trigger({ props })}
                 <button {...props}
-                class="champButton border-none unround"
+                class="champButton border-none r-0"
                 style:background="black"
                 onclick={(event) => {
                     event.preventDefault();
@@ -72,7 +72,7 @@
 
     <div class="targetSpecControls">
         <label class="control">
-            <input type="number" min="1" max="20" class="semiround"
+            <input type="number" min="1" max="20" class="r-min"
             bind:value={
                 () => targetLevel, 
                 (v) => {
@@ -85,7 +85,7 @@
         </label>
 
         <label class="control">
-            <input type="number" min="0" max="9999" class="semiround"
+            <input type="number" min="0" max="9999" class="r-min"
             bind:value={() => targetBaseStats.get(StatType.Health), (v) => targetBaseStats.set(StatType.Health, v)}
             disabled={!usesCustomProfile}
             />
@@ -93,7 +93,7 @@
         </label>
         
         <label class="control">
-            <input type="number" min="0" max="999" class="semiround"
+            <input type="number" min="0" max="999" class="r-min"
             bind:value={() => targetBaseStats.get(StatType.Armor), (v) => targetBaseStats.set(StatType.Armor, v)}
             disabled={!usesCustomProfile}
             />
@@ -101,7 +101,7 @@
         </label>
         
         <label class="control">
-            <input type="number" min="0" max="999" class="semiround"
+            <input type="number" min="0" max="999" class="r-min"
             bind:value={() => targetBaseStats.get(StatType.MagicResistance), (v) => targetBaseStats.set(StatType.MagicResistance, v)}
             disabled={!usesCustomProfile}
             />

@@ -64,7 +64,7 @@
             <UiTargetSpec bind:targetBaseStats/>
         </div>
 
-        <div class="diffTable height-stretch"
+        <div class="diffTable h-stretch"
         style:grid-template-rows={`repeat(${1 + buildConfigs.length}, max-content)`}
         style:grid-template-columns={`repeat(${4 + champ.abilities.length + 1}, max-content) auto`}
         >
@@ -77,7 +77,7 @@
 
             <div class="abilities">
                 {#each champ.abilities as ability, i (ability.name)}
-                <UiIcon size={4} src={ability.icon} alt={ability.name} classes="semiround lightSheerBorder"/>
+                <UiIcon size={4} src={ability.icon} alt={ability.name} classes="r-min lightSheerBorder"/>
                 {/each}
             </div>
 
@@ -99,7 +99,7 @@
                         
                         <div class="buildDiffs" style:grid-column={`span ${champ.abilities.length + 1}`}>
                             {#snippet damageDiff(diffMap: DiffMap, diff: GameDiff, showUnits: boolean)}
-                            <button class="effectOutcome unround"
+                            <button class="effectOutcome r-0"
                             class:absolute={absoluteDiffsToShow.has(diff)}
                             onmouseenter={(e) => { e.preventDefault(); setAbsoluteDiffs(diffMap, diff); }}
                             onmouseleave={(e) => { e.preventDefault(); clearAbsoluteDiffs(); }}
@@ -279,7 +279,6 @@
         align-self: center;
         justify-self: start;
         color: #fff;
-        gap: 0 0.6em;
 
         .damageSwitchText {
 
@@ -298,78 +297,106 @@
     }
 
     .toggle {
-        --toggle-knob-height: 18px;
-        --toggle-knob-aspect-ratio: 1.4;
-        --toggle-knob-radius: calc(max(1, var(--toggle-knob-aspect-ratio)) * var(--toggle-knob-height));
-        --toggle-bar-height: 12px;
-        --toggle-bar-width: 48px;
-        --toggle-bar-radius: max(var(--toggle-bar-width),var(--toggle-bar-height));
+        $-toggle-knob-height: 18px; //18px
+        $-toggle-knob-aspect-ratio: 1.4; //1.4
+        $-toggle-bar-height: 12px; //12px
+        $-toggle-bar-width: 48px; //48px
+        $-toggle-is-horizontal: $-toggle-bar-width > $-toggle-bar-height;
         position: relative;
-        height: var(--toggle-knob-height);
+        height: max-content;
         display: flex;
+        flex-flow: if($-toggle-is-horizontal, row, column) nowrap;
+        gap: 0.6em;
         align-items: center;
-        box-sizing:border-box;
-    }
-    .toggle input[type="checkbox"] {
-        position: absolute;
-        left: 0;
-        top: 0;
-        z-index: 10;
-        width: 100%;
-        height: 100%;
-        cursor: pointer;
-        opacity: 0;
-    }
-    .toggle label {
-        position: relative;
-        display: flex;
-        height: 100%;
-        align-items: center;
-        box-sizing:border-box;
-    }
-    .toggle label:before,
-    .toggle label:after {
-        box-sizing:border-box;
-        transition: 0.125s ease-out;
-    }
-    .toggle label:before {
-        content: '';
-        display: inline-block;
-        height: var(--toggle-bar-height);
-        width: var(--toggle-bar-width);
-        border-radius: var(--toggle-bar-radius);
-        // outline: 2px solid #fff1;
-        background: #eb9286; // H=28 C=phi^5 Lr=100sqrt(0.5)
-        box-shadow: inset 0 0 0 2px #d59d95,  // H=28 C=phi^4 Lr=100cbrt(0.5)
-                    inset 0 1px 2px 1.76px #0005;
-    }
-    .toggle label:after {
-        @include fonts.text-passage(13pt);
-        text-align: center;
-        padding-top: 3px;
+        box-sizing: border-box;
+
+        label {
+            $-toggle-border-shadow-color: #0005;
+            $-toggle-border-color: #d59d95; // H=28 C=phi^4 Lr=100cbrt(0.5)
+            $-toggle-bg-color: #eb9286; // H=28 C=phi^5 Lr=100sqrt(0.5)
+            $-toggle-box-shadow: if($-toggle-is-horizontal,
+                (
+                    inset 0 0 0 2px $-toggle-border-color,
+                    inset 0.5px 1px 2px 1.76px $-toggle-border-shadow-color
+                ),
+                (
+                    inset 0 0 0 2px $-toggle-border-color,
+                    inset 1px 0.5px 2px 1.76px $-toggle-border-shadow-color
+                )
+            );
+            
+            content: '';
+            position: relative;
+            display: flex;
+            height: $-toggle-bar-height;
+            width: $-toggle-bar-width;
+            flex-flow: if($-toggle-is-horizontal, column, row) nowrap;
+            align-content: center;
+            justify-content: center;
+            // align-items: center;
+            // justify-items: center;
+            background: $-toggle-bg-color;
+            box-shadow: $-toggle-box-shadow;
+        }
+        label,
+        label:after {
+            box-sizing: border-box;
+            border-radius: 9999px;
+            transition: 0.125s ease-out;
+        }
+        label:after {
+            @include fonts.text-passage(13pt);
+            text-align: center;
+            padding-top: 0.25cap;
+            
+            content: '#';
+            display: grid;
+            height: $-toggle-knob-height;
+            aspect-ratio: $-toggle-knob-aspect-ratio;
+            grid-template: max-content / max-content;
+            color: colors.gray(5);
+            align-content: center;
+            justify-content: center;
+            align-items: center;
+            justify-items: center;
+            position: absolute;
+            background: #fff;
+        }
         
-        content: '#';
-        display: grid;
-        height: var(--toggle-knob-height);
-        aspect-ratio: var(--toggle-knob-aspect-ratio);
-        border-radius: var(--toggle-knob-radius);
-        grid-template: max-content / max-content;
-        color: colors.gray(5);
-        align-content: center;
-        justify-content: center;
-        align-items: center;
-        justify-items: center;
-        position: absolute;
-        background: #fff;
-    }
-    .toggle input[type="checkbox"]:checked + label:before {
-        box-shadow: inset 0 0 0 2px #90ba95, // H=148 C=phi^4 Lr=100cbrt(0.5)
-                    inset 0 1px 2px 1.76px #0005, 
-                    inset var(--toggle-bar-width) 0 #7bc185; // H=148 C=phi^5 Lr=100sqrt(0.5)
-    }
-    .toggle input[type="checkbox"]:checked + label:after {
-        content: '%';
-        transform: translatex(calc(var(--toggle-bar-width) - (var(--toggle-knob-height) * var(--toggle-knob-aspect-ratio))));
+        input[type="checkbox"] {
+            position: absolute;
+            inset: 0;
+            z-index: 10;
+            cursor: pointer;
+            opacity: 0;
+            
+            &:checked + label {
+                $-toggle-border-shadow-color: #0005;
+                $-toggle-border-color: #90ba95; // H=148 C=phi^4 Lr=100cbrt(0.5)
+                $-toggle-bg-color: #7bc185; // H=148 C=phi^5 Lr=100sqrt(0.5)
+                $-toggle-box-shadow: if($-toggle-is-horizontal, 
+                    (
+                        inset 0 0 0 2px $-toggle-border-color,
+                        inset 0.5px 1px 2px 1.76px $-toggle-border-shadow-color, 
+                        inset $-toggle-bar-width 0 $-toggle-bg-color
+                    ),
+                    (
+                        inset 0 0 0 2px $-toggle-border-color,
+                        inset 1px 0.5px 2px 1.76px $-toggle-border-shadow-color, 
+                        inset 0 $-toggle-bar-height $-toggle-bg-color
+                    )
+                );
+                box-shadow: $-toggle-box-shadow;
+            }
+            &:checked + label:after {
+                $-toggle-knob-transform: if($-toggle-is-horizontal,
+                    translatex($-toggle-bar-width - ($-toggle-knob-height * $-toggle-knob-aspect-ratio)),
+                    translatey($-toggle-bar-height - $-toggle-knob-height)
+                );
+                content: '%';
+                transform: $-toggle-knob-transform;
+            }
+        }
     }
     
     .diffTable {
