@@ -303,7 +303,6 @@ export class Item extends Affector {
     readonly specialRecipe: number|null;
     readonly from: number[];
     readonly into: number[];
-    // readonly depth: number;
 
     constructor(itemData: ItemData, id: number = -1) {
         const imageFull = itemData.image.full;
@@ -324,24 +323,6 @@ export class Item extends Affector {
         this.into = itemData.into?.map(Number) ?? [];
         this.specialRecipe = itemData.specialRecipe;
         // this.depth = itemData.depth ?? 1;
-    }
-
-    depth(): number {
-        if (Item.all == undefined) {
-            console.error("Item.all is undefined");
-            return 1;
-        }
-
-        const depthOfSpecialRecipeComponent 
-        = this.specialRecipe == null ? 0 : 
-        (Item.all.find(item => this.specialRecipe == item.id)?.depth() ?? 1);
-
-        const maxDepthOfComponents 
-        = this.from
-        .map(id => Item.all.find(item => item.id == id)?.depth() ?? 1)
-        .reduce((a,b) => Math.max(a,b), depthOfSpecialRecipeComponent);
-
-        return 1 + maxDepthOfComponents;
     }
 
     static readonly nothing = new Item({
@@ -674,6 +655,30 @@ export class Item extends Affector {
             return [];
         }
     })();
+
+    get depth(): number {
+        if (Item.all == undefined) {
+            console.error("Item.all is undefined");
+            return 1;
+        }
+
+        const depthOfSpecialRecipeComponent 
+        = this.specialRecipe == null ? 0 : 
+        (Item.all.find(item => this.specialRecipe == item.id)?.depth ?? 1);
+
+        const maxDepthOfComponents 
+        = this.from
+        .map(id => Item.all.find(item => item.id == id)?.depth ?? 1)
+        .reduce((a,b) => Math.max(a,b), depthOfSpecialRecipeComponent);
+
+        return 1 + maxDepthOfComponents;
+    }
+
+    get ingredients(): Item[] {
+        let immediateIngredients = this.from.map(id => Item.all.find(item => item.id == id)).filter(it => it != undefined);
+        let subIngredients = immediateIngredients.map(item => item.ingredients).flat();
+        return [immediateIngredients, subIngredients].flat();
+    }
 }
 
 type RuneData = {
@@ -1335,7 +1340,18 @@ export class BuildConfig {
     }
 
     get totalCost(): number {
-        return this.itemSlots.map(itemConfig => itemConfig.item.price).reduce((a,b) => a + b, 0);
+        let cost = this.itemSlots.map(itemConfig => itemConfig.item.price).reduce((a,b) => a + b, 0);
+
+        const boots = Item.all.find(item => item.name.toLowerCase() == "boots");
+        if (boots) {
+            let hasBoots = this.itemSlots.some(slot => slot.item == boots || slot.item.ingredients.includes(boots));
+            let hasMagicalFootwear = this.runeSet.equippedRunes.some(rune => rune.name.toLowerCase().includes("footwear"));
+            if (hasBoots && hasMagicalFootwear) {
+                cost -= boots.price;
+            }
+        }
+
+        return cost;
     }
 
     get buildStats(): DefiniteNumberMap<StatType> {
