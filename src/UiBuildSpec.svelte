@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Affector, BuildConfig, GameConfig, Item, Keystone, Quest, Rune, Runestone, RuneTree, Shard, StatType } from "$lib/types.svelte";
+    import { Affector, BuildConfig, GameConfig, Item, Keystone, Quest, Rune, RuneBranch, Runestone, RuneTree, Shard, StatType } from "$lib/types.svelte";
     import UiAffectorPopTipButton from "./UiAffectorPopTipButton.svelte";
     import UiIcon from "./UiIcon.svelte";
     import UiNamedValueList from "./UiNamedValueList.svelte";
@@ -22,7 +22,7 @@
     let merchItems = $derived(Item.all
         .sort((a, b) => a.name.localeCompare(b.name))
         .sort((a, b) => a.specialRecipe == b.id || a.from.includes(b.id) || b.into.includes(a.id) ? 1 : b.specialRecipe == a.id || b.from.includes(a.id) || a.into.includes(b.id) ? -1 : 0)
-        .sort((a, b) => a.depth() - b.depth())
+        .sort((a, b) => a.depth - b.depth)
         .sort((a, b) => a.price - b.price)
         .sort((a, b) => a == Item.nothing ? -1 : b == Item.nothing ? 1 : 0)
     );
@@ -118,56 +118,47 @@
         
         {#snippet popoverContent()}
         <div class="runeTreesSpec display-row hw-max">
-            {#snippet runeTreeSpec(tree:"primary"|"secondary"|"shards", iconSize: 0|1|2|3|4|5|6|7|8|9)}
+            {#snippet runeTreeSpec<T extends RuneTree|Quest>(
+                equippedTopLevelOption: T,
+                topLevelOptions: Array<T>,
+                topLevelOptionHandler: (e: MouseEvent, item: T) => void,
+                branches: Array<RuneBranch>,
+                runeOptionHandler: (e: MouseEvent, item: Rune) => void,
+            )}
             <div class="runeTreeSpec display-column w-max h-stretch">
-                {#if tree == "shards"}
-                <div class="questSelector display-row w-stretch h-max">
-                    {#each Quest.all.filter(quest => quest != Quest.nothing) as quest}
-                    <UiPopTipButton tooltipHeader={quest.name}>
+                <div class="treeOrQuestSelector display-row w-stretch h-max">
+                    {#each topLevelOptions as topLevelOption}
+                    <UiPopTipButton tooltipHeader={topLevelOption.name}>
                         {#snippet trigger({ props })}
                         <button {...props}
-                        class={`questSlot background-none border-none r-0 hw-stretch ${quest.name.toLowerCase()}`}
-                        class:equipped={quest == buildConfig.quest}
-                        onmousedown={(e) => buildConfig.quest = (buildConfig.quest == quest ? Quest.nothing : quest)}
+                        class={`background-none border-none r-0 hw-stretch ${topLevelOption.name.toLowerCase()}`}
+                        class:treeSlot={topLevelOption instanceof RuneTree}
+                        class:questSlot={topLevelOption instanceof Quest}
+                        class:equipped={equippedTopLevelOption == topLevelOption}
+                        onmousedown={ (e) => topLevelOptionHandler(e, topLevelOption) }
                         >
-                            <UiIcon size={2} src={quest.icon} alt={quest.name} background={"transparent"}/>
+                            <UiIcon size={2} src={topLevelOption.icon} alt={topLevelOption.name} background={"transparent"}/>
                         </button>
                         {/snippet}
                     </UiPopTipButton>
                     {/each}
                 </div>
-                {:else}
-                <div class="treeSelector display-row w-stretch h-max">
-                    {#each RuneTree.all.filter(tree => (tree.branches[0].runes[0] instanceof Runestone)) as runeTree}
-                    <UiPopTipButton tooltipHeader={runeTree.name}>
-                        {#snippet trigger({ props })}
-                        <button {...props}
-                        class={`treeSlot background-none border-none r-0 hw-stretch ${runeTree.name.toLowerCase()}`}
-                        class:equipped={runeTree == (tree == "primary" ? buildConfig.runeSet.primaryTree : buildConfig.runeSet.secondaryTree)}
-                        onmousedown={(e) => (tree == "primary" ? (buildConfig.runeSet.primaryTree = runeTree) : (buildConfig.runeSet.secondaryTree = runeTree))}
-                        >
-                            <UiIcon size={2} src={runeTree.icon} alt={runeTree.name} background={"transparent"}/>
-                        </button>
-                        {/snippet}
-                    </UiPopTipButton>
-                    {/each}
-                </div>
-                {/if}
 
-                <div class={`runeSelectors ${(tree == "primary" ? buildConfig.runeSet.primaryTree : tree == "secondary" ? buildConfig.runeSet.secondaryTree : RuneTree.shardTree).name.toLowerCase()}`}>
-                    {#each (tree == "primary" ? buildConfig.runeSet.primaryTree.branches : tree == "secondary" ? buildConfig.runeSet.secondaryTree.branches.slice(1) : RuneTree.shardTree.branches) as branch, branchIndex}
+                <div class={`runeSelectors ${equippedTopLevelOption.name.toLowerCase()}`}>
+                    {#each branches as branch, branchIndex}
                     <div class={`runeSelector display-row w-stretch h-max ${branch.tree.name.toLowerCase()}`} class:keystoneSelector={branch.runes.some(rune => rune instanceof Keystone)}>
-                        {#each (tree == "primary" ? buildConfig.runeSet.primaryTree : tree == "secondary" ? buildConfig.runeSet.secondaryTree : RuneTree.shardTree).branches[branchIndex + (tree == "primary" || tree == "shards" ? 0 : 1)].runes as rune, runeIndex}
+                        {#each branch.runes as rune, runeIndex}
                         <UiPopTipButton tooltipHeader={rune.name}>
                             {#snippet trigger({ props })}
                             <button { ...props }
                             class={`runeSlot background-none border-none r-1d`}
                             class:keystoneSlot={rune instanceof Keystone}
                             class:shardSlot={rune instanceof Shard}
-                            class:equipped={(tree == "primary" ? buildConfig.runeSet.primaries : tree == "secondary" ? buildConfig.runeSet.secondaries : buildConfig.runeSet.shards).includes(rune)}
-                            onmousedown={(e) => tree == "primary" ? buildConfig.runeSet.togglePrimaryRune(rune) : tree == "secondary" ? buildConfig.runeSet.toggleSecondaryRune(rune) : buildConfig.runeSet.toggleShard(rune) }>
+                            class:equipped={buildConfig.runeSet.equippedRunes.includes(rune)}
+                            onmousedown={ (e) => runeOptionHandler(e, rune) }
+                            >
                                 <UiIcon 
-                                size={(rune instanceof Keystone ? Math.min(9, iconSize + 2) : iconSize)} 
+                                size={rune instanceof Keystone ? 6 : 4} 
                                 src={rune.icon} 
                                 alt={rune.name} 
                                 background={"transparent"}
@@ -183,9 +174,27 @@
             </div>
             {/snippet}
 
-            {@render runeTreeSpec("primary", 4)}
-            {@render runeTreeSpec("secondary", 4)}
-            {@render runeTreeSpec("shards", 4)}
+            {@render runeTreeSpec<RuneTree>(
+                buildConfig.runeSet.primaryTree, 
+                RuneTree.all.filter(tree => !tree.branches.some(branch => branch.runes.some(rune => rune instanceof Shard))), 
+                (e, runeTree) => { buildConfig.runeSet.primaryTree = runeTree }, 
+                buildConfig.runeSet.primaryTree.branches, 
+                (e, rune) => { buildConfig.runeSet.togglePrimaryRune(rune) },
+            )}
+            {@render runeTreeSpec<RuneTree>(
+                buildConfig.runeSet.secondaryTree, 
+                RuneTree.all.filter(tree => !tree.branches.some(branch => branch.runes.some(rune => rune instanceof Shard))), 
+                (e, runeTree) => { buildConfig.runeSet.secondaryTree = runeTree }, 
+                buildConfig.runeSet.secondaryTree.branches.slice(1), 
+                (e, rune) => { buildConfig.runeSet.toggleSecondaryRune(rune) },
+            )}
+            {@render runeTreeSpec<Quest>(
+                buildConfig.quest, 
+                Quest.all.filter(quest => quest != Quest.nothing), 
+                (e, quest) => { buildConfig.quest = (buildConfig.quest == quest ? Quest.nothing : quest) }, 
+                RuneTree.shardTree.branches, 
+                (e, rune) => { buildConfig.runeSet.toggleShard(rune) },
+            )}
         </div>
         {/snippet}
 
@@ -264,6 +273,12 @@
     }
     
     .treeSlot, .runeSelectors {
+        background: radial-gradient(in oklab, 
+            colors.gray(3) 40%,
+            colors.gray(1),
+        );
+        border-color: colors.gray(6);
+
         &.precision {
             background: radial-gradient(in oklab, 
                 colors.hcl(68, 5, 6) 40%,
@@ -299,13 +314,6 @@
             );
             border-color: colors.hcl(208, 5, 6);
         }
-        &.shards {
-            background: radial-gradient(in oklab, 
-                colors.gray(3) 40%,
-                colors.gray(1),
-            );
-            border-color: colors.gray(6);
-        }
     }
     
     .questSlot {
@@ -326,11 +334,11 @@
         gap: 8px;
     }
 
-    .treeSelector, .questSelector, .runeSelector {
+    .treeOrQuestSelector, .runeSelector {
         justify-content: center;
     }
 
-    .runeSlot, .questSlot, .treeSlot {
+    .runeSlot, .treeSlot, .questSlot {
         transition: ease-out 0.09s;
 
         &.keystoneSlot {

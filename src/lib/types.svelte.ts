@@ -52,9 +52,7 @@ export class DefiniteMap<K,V> extends SvelteMap<K,V> {
         this.defaultValue = $state(defaultValue);
     }
 
-    get(key: K): V {
-        return super.get(key) ?? this.defaultValue;
-    }
+    get(key: K): V { return super.get(key) ?? this.defaultValue; }
 
     set(key: K, value: V): this {
         value == this.defaultValue ? super.delete(key) : super.set(key, value);
@@ -74,9 +72,7 @@ export class DefiniteNumberMap<K> extends DefiniteMap<K,number> {
         }, new DefiniteNumberMap<K>());
     }
 
-    get total(): number {
-        return this.values().toArray().reduce((a,b) => a + b, 0);
-    }
+    get total(): number { return this.values().toArray().reduce((a,b) => a + b, 0); }
 }
 
 export class Damage extends DefiniteNumberMap<DamageType> {
@@ -675,9 +671,8 @@ export class Item extends Affector {
     }
 
     get ingredients(): Item[] {
-        let immediateIngredients = this.from.map(id => Item.all.find(item => item.id == id)).filter(it => it != undefined);
-        let subIngredients = immediateIngredients.map(item => item.ingredients).flat();
-        return [immediateIngredients, subIngredients].flat();
+        let directIngredients = this.from.map(id => Item.all.find(item => item.id == id)).filter(it => it != undefined);
+        return directIngredients.flatMap(item => [item, ...item.ingredients]);
     }
 }
 
@@ -1185,7 +1180,7 @@ export class RuneSet {
         blueprint.#shards.forEach(rune => this.toggleShard(rune));
     }
 
-    get equippedRunes(): ReadonlyArray<Rune> { return [this.#primaries, this.#secondaries, this.#shards].flat().filter(rune => rune != Rune.nothing); }
+    get equippedRunes(): ReadonlyArray<Rune> { return [...this.#primaries, ...this.#secondaries, ...this.#shards].filter(rune => rune != Rune.nothing); }
 
     get primaries(): ReadonlyArray<Runestone> { return this.#primaries; }
     
@@ -1335,9 +1330,7 @@ export class BuildConfig {
         this.affectorQueue = $state([...(newValues.affectorQueue ?? oldValues.affectorQueue)]);
     }
 
-    get items(): Item[] {
-        return this.itemSlots.map(itemConfig => itemConfig.item).filter(item => item != null);
-    }
+    get items(): Item[] { return this.itemSlots.map(itemConfig => itemConfig.item).filter(item => item != null); }
 
     get totalCost(): number {
         let cost = this.itemSlots.map(itemConfig => itemConfig.item.price).reduce((a,b) => a + b, 0);
@@ -1355,7 +1348,8 @@ export class BuildConfig {
     }
 
     get buildStats(): DefiniteNumberMap<StatType> {
-        return DefiniteNumberMap.sumPerKey(...[this.items, this.runeSet.equippedRunes, this.quest].flat().map(affector => affector.stats));
+        let affectors = [...this.items, ...this.runeSet.equippedRunes, this.quest];
+        return DefiniteNumberMap.sumPerKey(...affectors.map(affector => affector.stats));
     }
 }
 
