@@ -1164,25 +1164,25 @@ export type ItemSlotSet
 = [ ItemSlot, ItemSlot, ItemSlot, ItemSlot, ItemSlot, ItemSlot ];
 
 export class RuneSet {
-    #primaryTree = $state<RuneTree>(RuneTree.all[1]);
-    #secondaryTree = $state<RuneTree>(RuneTree.all[2]);
-    #primaries = $state<[Rune, Rune, Rune, Rune]>([Rune.nothing, Rune.nothing, Rune.nothing, Rune.nothing]);
-    #secondaries = $state<[Rune, Rune]>([Rune.nothing, Rune.nothing]);
-    #shards = $state<[Rune, Rune, Rune]>([Rune.nothing, Rune.nothing, Rune.nothing]);
+    private _primaryTree = $state<RuneTree>(RuneTree.all[1]);
+    private _secondaryTree = $state<RuneTree>(RuneTree.all[2]);
+    private _primaries = $state<[Rune, Rune, Rune, Rune]>([Rune.nothing, Rune.nothing, Rune.nothing, Rune.nothing]);
+    private _secondaries = $state<[Rune, Rune]>([Rune.nothing, Rune.nothing]);
+    private _shards = $state<[Rune, Rune, Rune]>([Rune.nothing, Rune.nothing, Rune.nothing]);
 
     constructor(blueprint: RuneSet|null = null) {
         if (!blueprint) {
             return;
         }
 
-        blueprint.#primaries.forEach(rune => this.togglePrimaryRune(rune));
-        blueprint.#secondaries.forEach(rune => this.toggleSecondaryRune(rune));
-        blueprint.#shards.forEach(rune => this.toggleShard(rune));
+        blueprint._primaries.forEach(rune => this.togglePrimaryRune(rune));
+        blueprint._secondaries.forEach(rune => this.toggleSecondaryRune(rune));
+        blueprint._shards.forEach(rune => this.toggleShard(rune));
     }
 
-    get equippedRunes(): ReadonlyArray<Rune> { return [...this.#primaries, ...this.#secondaries, ...this.#shards].filter(rune => rune != Rune.nothing); }
+    get equippedRunes(): ReadonlyArray<Rune> { return [...this._primaries, ...this._secondaries, ...this._shards].filter(rune => rune != Rune.nothing); }
 
-    get primaries(): ReadonlyArray<Runestone> { return this.#primaries; }
+    get primaries(): ReadonlyArray<Runestone> { return this._primaries; }
     
     togglePrimaryRune(rune: Runestone) {
         const targetTree = rune.branch?.tree;
@@ -1195,15 +1195,15 @@ export class RuneSet {
             this.primaryTree = targetTree;
         }
         
-        if (this.#primaries.includes(rune)) {
-            this.#primaries[this.#primaries.indexOf(rune)] = Rune.nothing;
+        if (this._primaries.includes(rune)) {
+            this._primaries[this._primaries.indexOf(rune)] = Rune.nothing;
         }
         else {
-            this.#primaries[targetTree.branches.findIndex(branch => branch.runes.includes(rune))] = rune;
+            this._primaries[targetTree.branches.findIndex(branch => branch.runes.includes(rune))] = rune;
         }
     }
     
-    get secondaries(): ReadonlyArray<Runestone> { return this.#secondaries; }
+    get secondaries(): ReadonlyArray<Runestone> { return this._secondaries; }
     
     toggleSecondaryRune(rune: Runestone) {
         const targetTree = rune.branch?.tree;
@@ -1216,27 +1216,27 @@ export class RuneSet {
             this.secondaryTree = targetTree;
         }
         
-        if (this.#secondaries.includes(rune)) {
-            this.#secondaries[this.#secondaries.indexOf(rune)] = Rune.nothing;
+        if (this._secondaries.includes(rune)) {
+            this._secondaries[this._secondaries.indexOf(rune)] = Rune.nothing;
         }
         else {
-            let validSlotIndex = this.#secondaries.findIndex(sibling => sibling.branch == rune.branch);
+            let validSlotIndex = this._secondaries.findIndex(sibling => sibling.branch == rune.branch);
 
             if (validSlotIndex == -1) {
-                validSlotIndex = this.#secondaries.findIndex(slot => slot == Rune.nothing);
+                validSlotIndex = this._secondaries.findIndex(slot => slot == Rune.nothing);
             }
 
             if (validSlotIndex != -1) {
-                this.#secondaries[validSlotIndex] = rune;
+                this._secondaries[validSlotIndex] = rune;
             }
 
-            this.#secondaries.sort(rune => 
+            this._secondaries.sort(rune => 
                 rune.branch ? rune.branch.tree.branches.findIndex(branch => branch == rune.branch) : 1
             );
         }
     }
 
-    get shards(): ReadonlyArray<Rune> { return this.#shards; }
+    get shards(): ReadonlyArray<Rune> { return this._shards; }
 
     toggleShard(shard: Shard) {
         const targetTree = shard.branch?.tree;
@@ -1245,47 +1245,47 @@ export class RuneSet {
             return;
         }
         
-        if (this.#shards.includes(shard)) {
-            this.#shards[this.#shards.indexOf(shard)] = Rune.nothing;
+        if (this._shards.includes(shard)) {
+            this._shards[this._shards.indexOf(shard)] = Rune.nothing;
         }
         else {
-            this.#shards[targetTree.branches.findIndex(branch => branch.runes.includes(shard))] = shard;
+            this._shards[targetTree.branches.findIndex(branch => branch.runes.includes(shard))] = shard;
         }
     }
 
-    get primaryTree() { return this.#primaryTree; }
+    get primaryTree() { return this._primaryTree; }
     set primaryTree(tree: RuneTree) {
         if (tree === this.primaryTree) {
             return;
         }
 
-        this.#primaries = [Rune.nothing, Rune.nothing, Rune.nothing, Rune.nothing];
+        this._primaries = [Rune.nothing, Rune.nothing, Rune.nothing, Rune.nothing];
         
         if (tree === this.secondaryTree) {
-            const oldTree = this.#primaryTree;
-            this.#primaryTree = tree;
+            const oldTree = this._primaryTree;
+            this._primaryTree = tree;
             this.secondaryTree = oldTree;
         }
         else {
-            this.#primaryTree = tree;
+            this._primaryTree = tree;
         }
     }
 
-    get secondaryTree() { return this.#secondaryTree; }
+    get secondaryTree() { return this._secondaryTree; }
     set secondaryTree(tree: RuneTree) {
         if (tree === this.secondaryTree) {
             return;
         }
 
-        this.#secondaries = [Rune.nothing, Rune.nothing];
+        this._secondaries = [Rune.nothing, Rune.nothing];
         
         if (tree === this.primaryTree) {
-            const oldTree = this.#secondaryTree;
-            this.#secondaryTree = tree;
+            const oldTree = this._secondaryTree;
+            this._secondaryTree = tree;
             this.primaryTree = oldTree;
         }
         else {
-            this.#secondaryTree = tree;
+            this._secondaryTree = tree;
         }
     }
 }
