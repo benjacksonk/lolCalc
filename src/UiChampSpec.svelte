@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Ability, Champion, DefiniteNumberMap } from "$lib/types.svelte";
+    import { Ability, Champion, NumberMap } from "$lib/types.svelte";
     import UiIcon from "./UiIcon.svelte";
 
     let {
@@ -7,7 +7,7 @@
         abilityRanks = $bindable()
     } : {
         champ: Champion,
-        abilityRanks: DefiniteNumberMap<Ability>
+        abilityRanks: NumberMap<Ability>
     } = $props();
 
     let level: number 

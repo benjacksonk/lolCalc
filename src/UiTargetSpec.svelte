@@ -1,12 +1,12 @@
 <script lang="ts">
-    import { calculateBaseStats, Champion, DefiniteNumberMap, StatType } from "$lib/types.svelte";
+    import { calculateBaseStats, Champion, NumberMap, StatType } from "$lib/types.svelte";
     import UiIcon from "./UiIcon.svelte";
     import UiPopTipButton from "./UiPopTipButton.svelte";
 
     let {
         targetBaseStats = $bindable()
     } : {
-        targetBaseStats: DefiniteNumberMap<StatType>
+        targetBaseStats: NumberMap<StatType>
     } = $props();
 
     let targetChampProfile

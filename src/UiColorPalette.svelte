@@ -29,26 +29,28 @@
 
 <style lang="scss">
     .UiColorPalette {
+        --swatch-hue: 0;
+        --swatch-lightness: 0;
         height: stretch;
         display: grid;
         grid-auto-columns: minmax(0,1fr);
-    }
 
-    .hue, .name, .color {
-        text-align: center;
-        display: grid;
-        grid-template: subgrid / subgrid;
-        font-weight: 500;
-    } 
+        .hue, .name, .color {
+            text-align: center;
+            display: grid;
+            grid-template: subgrid / subgrid;
+            font-weight: 500;
+        } 
 
-    .hue {
-        grid-row: 1 / -1;
-    }
+        .hue {
+            grid-row: 1 / -1;
+        }
 
-    .name {
-    }
+        .name {
+        }
 
-    .color {
-        background-color: colors.hcl(var(--swatch-hue), 5, var(--swatch-lightness));
+        .color {
+            // background-color: colors.hcl(var(--swatch-hue), 5, var(--swatch-lightness));
+        }
     }
 </style>

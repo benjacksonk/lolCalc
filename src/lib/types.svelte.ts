@@ -1,6 +1,286 @@
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import itemsJSON from '$lib/dragontail-data/en_US/item.json';
 import runeTreesJSON from '$lib/dragontail-data/en_US/runesReforged.json';
+
+export const clonerClone = Symbol("clonerClone");
+
+export abstract class Noncloneable {}
+
+export interface ClonerCloneHook<T extends object> {
+    [clonerClone](overrides: Partial<T>, seen: WeakMap<object, unknown>): T;
+}
+
+type CloneHook = ClonerCloneHook<object>[typeof clonerClone];
+
+function cloneValue<T>(
+    value: T,
+    seen: WeakMap<object, unknown> = new WeakMap()
+): T {
+    if (value === null || typeof value !== "object" || value instanceof Noncloneable) {
+        return value;
+    }
+
+    const previous = seen.get(value);
+    if (previous !== undefined) {
+        return previous as T;
+    }
+
+    const cloneHook = (value as { [clonerClone]?: CloneHook })[clonerClone];
+    if (cloneHook) {
+        return cloneHook.call(value, {}, seen) as T;
+    }
+
+    if (value instanceof Date) {
+        return new Date(value.getTime()) as T;
+    }
+    if (value instanceof RegExp) {
+        return new RegExp(value.source, value.flags) as T;
+    }
+    if (value instanceof Map || value instanceof SvelteMap) {
+        const clone = value instanceof SvelteMap
+            ? new (value.constructor as new () => SvelteMap<unknown, unknown>)()
+            : new (value.constructor as new () => Map<unknown, unknown>)();
+        seen.set(value, clone);
+        for (const [key, entry] of value) {
+            clone.set(cloneValue(key, seen), cloneValue(entry, seen));
+        }
+        for (const key of getCloneKeys(value)) {
+            (clone as unknown as Record<PropertyKey, unknown>)[key] =
+                cloneValue((value as unknown as Record<PropertyKey, unknown>)[key], seen);
+        }
+        return clone as T;
+    }
+    if (value instanceof Set || value instanceof SvelteSet) {
+        const clone = value instanceof SvelteSet
+            ? new (value.constructor as new () => SvelteSet<unknown>)()
+            : new (value.constructor as new () => Set<unknown>)();
+        seen.set(value, clone);
+        for (const entry of value) {
+            clone.add(cloneValue(entry, seen));
+        }
+        for (const key of getCloneKeys(value)) {
+            (clone as unknown as Record<PropertyKey, unknown>)[key] =
+                cloneValue((value as unknown as Record<PropertyKey, unknown>)[key], seen);
+        }
+        return clone as T;
+    }
+    if (ArrayBuffer.isView(value)) {
+        const cloned = value instanceof DataView
+            ? new DataView(value.buffer.slice(0), value.byteOffset, value.byteLength)
+            : new (value.constructor as { new (source: ArrayLike<number>): typeof value })(value as unknown as ArrayLike<number>);
+        return cloned as T;
+    }
+    if (value instanceof ArrayBuffer) {
+        return value.slice(0) as T;
+    }
+
+    if (Array.isArray(value)) {
+        const clone: unknown[] = [];
+        seen.set(value, clone);
+        for (const entry of value) {
+            clone.push(cloneValue(entry, seen));
+        }
+        return clone as T;
+    }
+
+    const clone = Object.create(Object.getPrototypeOf(value)) as Record<PropertyKey, unknown>;
+    seen.set(value, clone);
+    for (const key of getCloneKeys(value)) {
+        clone[key] = cloneValue((value as Record<PropertyKey, unknown>)[key], seen);
+    }
+    return clone as T;
+}
+
+function getCloneKeys(value: object, overrides?: object): Set<PropertyKey> {
+    const keys = new Set<PropertyKey>();
+    for (const key of Reflect.ownKeys(value)) {
+        if (Object.getOwnPropertyDescriptor(value, key)?.enumerable) {
+            keys.add(key);
+        }
+    }
+    for (let prototype = Object.getPrototypeOf(value); prototype && prototype !== Object.prototype; prototype = Object.getPrototypeOf(prototype)) {
+        for (const key of Reflect.ownKeys(prototype)) {
+            const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+            if (descriptor?.get && descriptor.set) {
+                keys.add(key);
+            }
+        }
+    }
+    if (overrides) {
+        for (const key of Reflect.ownKeys(overrides)) {
+            if (Object.getOwnPropertyDescriptor(overrides, key)?.enumerable) {
+                keys.add(key);
+            }
+        }
+    }
+    return keys;
+}
+
+function mergeCloneOverrides<T extends object>(
+    earlier: Partial<T>,
+    later: Partial<T>
+): Partial<T> {
+    const merged: Partial<T> = {};
+    for (const values of [earlier, later]) {
+        for (const key of Reflect.ownKeys(values)) {
+            if (!Object.getOwnPropertyDescriptor(values, key)?.enumerable) {
+                continue;
+            }
+            const value = (values as Record<PropertyKey, unknown>)[key];
+            if (value !== undefined) {
+                (merged as Record<PropertyKey, unknown>)[key] = value;
+            }
+        }
+    }
+    return merged;
+}
+
+function isGetterOnlyProperty(target: object, key: PropertyKey): boolean {
+    for (
+        let prototype = Object.getPrototypeOf(target);
+        prototype && prototype !== Object.prototype;
+        prototype = Object.getPrototypeOf(prototype)
+    ) {
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+        if (descriptor && (descriptor.get || descriptor.set)) {
+            return Boolean(descriptor.get && !descriptor.set);
+        }
+    }
+    return false;
+}
+
+function cloneInto<T extends object>(
+    source: T,
+    target: T,
+    overrides: Partial<T>,
+    seen: WeakMap<object, unknown>
+): T {
+    seen.set(source, target);
+    const keys = getCloneKeys(source, overrides);
+
+    for (const key of keys) {
+        if (isGetterOnlyProperty(target, key)) {
+            continue;
+        }
+
+        const overrideValue = (overrides as Record<PropertyKey, unknown>)[key];
+        if (overrideValue !== undefined) {
+            (target as Record<PropertyKey, unknown>)[key] = cloneValue(overrideValue, seen);
+            continue;
+        }
+
+        if (key in source) {
+            const sourceValue = (source as Record<PropertyKey, unknown>)[key];
+            if (sourceValue !== undefined) {
+                (target as Record<PropertyKey, unknown>)[key] = cloneValue(sourceValue, seen);
+            }
+        }
+    }
+    return target;
+}
+
+/** Extend this class for reusable instance cloning; override createClone for initialized stateful classes. */
+export class Cloner<T extends object = object> {
+    /** The second partial wins over the first; both win over this instance's values. */
+    clone(firstOverrides: Partial<T> = {}, secondOverrides: Partial<T> = {}): T {
+        const source = this as unknown as T;
+        const overrides = mergeCloneOverrides(firstOverrides, secondOverrides);
+        return this[clonerClone](overrides as Partial<object>, new WeakMap()) as T;
+    }
+
+    static clone<T extends object>(
+        source: T,
+        firstOverrides: Partial<T> = {},
+        secondOverrides: Partial<T> = {}
+    ): T {
+        const overrides = mergeCloneOverrides(firstOverrides, secondOverrides);
+        if (source instanceof Noncloneable) {
+            return source;
+        }
+        if (Array.isArray(source)) {
+            return cloneValue(source);
+        }
+        if (source instanceof Map || source instanceof Set || source instanceof SvelteMap || source instanceof SvelteSet) {
+            return cloneValue(source);
+        }
+        const cloneHook = (source as { [clonerClone]?: CloneHook })[clonerClone];
+        if (cloneHook) {
+            return cloneHook.call(source, overrides as Partial<object>, new WeakMap()) as T;
+        }
+        const target = Object.create(Object.getPrototypeOf(source)) as T;
+        return cloneInto(source, target, overrides, new WeakMap());
+    }
+
+    [clonerClone](overrides: Partial<object>, seen: WeakMap<object, unknown>): object {
+        const source = this as unknown as T;
+        const previous = seen.get(source);
+        if (previous !== undefined) {
+            return previous as object;
+        }
+        const target = this.createClonePrototype();
+        const clone = cloneInto(
+            source,
+            target,
+            overrides as Partial<T>,
+            seen
+        );
+        (target as Cloner<T>).afterClone();
+        return clone;
+    }
+
+    protected afterClone(): void {
+    }
+
+    protected copyFrom(
+        blueprint: Partial<T>|null|undefined,
+        earlier: Partial<T> = {},
+        later: Partial<T> = {}
+    ): void {
+        const overrides = mergeCloneOverrides(earlier, later);
+        const keys = new Set<PropertyKey>([
+            ...getCloneKeys(this),
+            ...(blueprint ? getCloneKeys(blueprint) : []),
+            ...Reflect.ownKeys(overrides).filter(key => Object.getOwnPropertyDescriptor(overrides, key)?.enumerable)
+        ]);
+        const seen = new WeakMap<object, unknown>();
+        seen.set(this, this);
+        if (blueprint) {
+            seen.set(blueprint as object, this);
+        }
+
+        for (const key of keys) {
+            if (isGetterOnlyProperty(this, key)) {
+                continue;
+            }
+
+            const overrideValue = (overrides as Record<PropertyKey, unknown>)[key];
+            if (overrideValue !== undefined) {
+                (this as unknown as Record<PropertyKey, unknown>)[key] = cloneValue(overrideValue, seen);
+                continue;
+            }
+
+            if (blueprint && key in blueprint) {
+                const blueprintValue = (blueprint as Record<PropertyKey, unknown>)[key];
+                if (blueprintValue !== undefined) {
+                    (this as unknown as Record<PropertyKey, unknown>)[key] = cloneValue(blueprintValue, seen);
+                    continue;
+                }
+            }
+        }
+    }
+
+    protected initializeFrom(
+        blueprint: Partial<T>|null|undefined,
+        overrides: Partial<T> = {}
+    ): void {
+        this.copyFrom(blueprint, overrides);
+        this.afterClone();
+    }
+
+    protected createClonePrototype(): T {
+        return Object.create(Object.getPrototypeOf(this)) as T;
+    }
+}
 
 export enum AbilityType { P="P", Q="Q", W="W", E="E", R="R" }
 
@@ -52,6 +332,15 @@ export class DefiniteMap<K,V> extends SvelteMap<K,V> {
         this.defaultValue = $state(defaultValue);
     }
 
+    [clonerClone](_overrides: Partial<object>, seen: WeakMap<object, unknown>): object {
+        const clone = new DefiniteMap<K,V>(cloneValue(this.defaultValue, seen));
+        seen.set(this, clone);
+        for (const [key, value] of this) {
+            clone.set(cloneValue(key, seen), cloneValue(value, seen));
+        }
+        return clone;
+    }
+
     get(key: K): V { return super.get(key) ?? this.defaultValue; }
 
     set(key: K, value: V): this {
@@ -60,28 +349,46 @@ export class DefiniteMap<K,V> extends SvelteMap<K,V> {
     }
 }
 
-export class DefiniteNumberMap<K> extends DefiniteMap<K,number> {
+export class NumberMap<K> extends DefiniteMap<K,number> {
     constructor(entries: Iterable<readonly [K, number]> = []) {
         super(0, entries);
     }
 
-    static sumPerKey<K>(...summandMaps: DefiniteNumberMap<K>[]): DefiniteNumberMap<K> {
+    [clonerClone](_overrides: Partial<object>, seen: WeakMap<object, unknown>): object {
+        const clone = new NumberMap<K>();
+        seen.set(this, clone);
+        for (const [key, value] of this) {
+            clone.set(cloneValue(key, seen), cloneValue(value, seen));
+        }
+        return clone;
+    }
+
+    static sumPerKey<K>(...summandMaps: NumberMap<K>[]): NumberMap<K> {
         return summandMaps.reduce((a,b) => {
             b.keys().forEach(bKey => a.set(bKey, a.get(bKey) + b.get(bKey)));
             return a;
-        }, new DefiniteNumberMap<K>());
+        }, new NumberMap<K>());
     }
 
     get total(): number { return this.values().toArray().reduce((a,b) => a + b, 0); }
 }
 
-export class Damage extends DefiniteNumberMap<DamageType> {
+export class Damage extends NumberMap<DamageType> {
     constructor(trueDmg: number, physicalDmg: number, magicDmg: number) {
         super([
             [DamageType.True, trueDmg],
             [DamageType.Physical, physicalDmg],
             [DamageType.Magic, magicDmg]
         ]);
+    }
+
+    [clonerClone](_overrides: Partial<object>, seen: WeakMap<object, unknown>): object {
+        const clone = new Damage(0, 0, 0);
+        seen.set(this, clone);
+        for (const [key, value] of this) {
+            clone.set(cloneValue(key, seen), cloneValue(value, seen));
+        }
+        return clone;
     }
 
     static multiply(original: Damage, multiplier: number|Damage): Damage {
@@ -118,7 +425,7 @@ export class Damage extends DefiniteNumberMap<DamageType> {
 
 type EffectImplement = (gameConfig: GameConfig, ...params: any[]) => GameConfig;
 
-export class Effect {
+export class Effect extends Noncloneable {
     readonly implement: EffectImplement; // implement/process
     readonly aftereffects: Effect[];
 
@@ -126,6 +433,7 @@ export class Effect {
         implementation: EffectImplement,
         ...aftereffects: Effect[]
     ) {
+        super();
         this.implement = implementation;
         this.aftereffects = aftereffects;
     }
@@ -180,7 +488,7 @@ export class Effect {
 
                 recentDamage = Damage.multiply(recentDamage, gameConfig.defenseCoefficients);
 
-                return new GameConfig(gameConfig, {
+                return GameConfig.transition(gameConfig, {
                     damageAggregate: gameConfig.damageAggregate + recentDamage.total
                 });
             },
@@ -194,10 +502,10 @@ export interface Entity {
     icon: string;
 }
 
-export class Affector implements Entity {
+export class Affector extends Noncloneable implements Entity {
     readonly name: string;
     readonly icon: string;
-    stats: DefiniteNumberMap<StatType>;
+    stats: NumberMap<StatType>;
     effectsPerRank: Effect[][];
 
     constructor(
@@ -206,9 +514,10 @@ export class Affector implements Entity {
         stats: Iterable<readonly [StatType,number]> = [],
         effectsPerRank: Effect[][] = []
     ) {
+        super();
         this.name = name;
         this.icon = icon == "" ? "communitydragon-img/missing.png" : icon;
-        this.stats = new DefiniteNumberMap(stats);
+        this.stats = new NumberMap(stats);
         this.effectsPerRank = effectsPerRank;
     }
 
@@ -230,7 +539,7 @@ export class Affector implements Entity {
                     let earlyLevelUps = levelUps - lateLevelUps;
                     let trueDamage = 70 + (20 * earlyLevelUps) + (25 * lateLevelUps);
                     
-                    return new GameConfig(gameConfig, {
+                    return GameConfig.transition(gameConfig, {
                         damageAggregate: gameConfig.damageAggregate + trueDamage
                     });
                 })
@@ -295,7 +604,7 @@ type ItemData = {
 
 export class Item extends Affector {
     readonly id: number;
-    price: number;
+    readonly price: number;
     readonly specialRecipe: number|null;
     readonly from: number[];
     readonly into: number[];
@@ -318,7 +627,6 @@ export class Item extends Affector {
         this.from = itemData.from?.map(Number) ?? [];
         this.into = itemData.into?.map(Number) ?? [];
         this.specialRecipe = itemData.specialRecipe;
-        // this.depth = itemData.depth ?? 1;
     }
 
     static readonly nothing = new Item({
@@ -367,7 +675,7 @@ export class Item extends Affector {
             
             let riftItemDataEntries: [string, ItemData][] 
             = Object.entries<ItemData>(itemsObject["data"])
-            .filter(([id, itemData]) => itemData.maps["11"] && id.length <= 4);
+            .filter(([id, itemData]) => itemData.maps["11"] && id.length <= 4 && itemData.name != "Slightly Magical Footwear");
 
             // Parse item descriptions to set their stat data accordingly.
             riftItemDataEntries.forEach(([id, itemData]) => {
@@ -426,8 +734,6 @@ export class Item extends Affector {
 
                 // Add unique item stats/effects not captured by described stats alone.
                 try {
-                    itemMap["Slightly Magical Footwear"].price = 0;
-                    
                     itemMap["Immortal Path"].stats.set(StatType.DamageMagicAmpRatio, 0.04)
                     itemMap["Immortal Path"].stats.set(StatType.DamagePhysicalAmpRatio, 0.04);
                     itemMap["Immortal Path"].stats.set(StatType.DamageTrueAmpRatio, 0.04);
@@ -439,10 +745,10 @@ export class Item extends Affector {
                             new Effect((gameConfig: GameConfig): GameConfig => {
                                 let damageAmp = 0.15 + 0.00005 * gameConfig.champStatModifiers.get(StatType.Mana);
 
-                                return new GameConfig(gameConfig, {
-                                    champStatModifiers: DefiniteNumberMap.sumPerKey(
+                                return GameConfig.transition(gameConfig, {
+                                    champStatModifiers: NumberMap.sumPerKey(
                                         gameConfig.champStatModifiers,
-                                        new DefiniteNumberMap<StatType>([
+                                        new NumberMap<StatType>([
                                             [StatType.DamageMagicAmpRatio, damageAmp],
                                             [StatType.DamagePhysicalAmpRatio, damageAmp],
                                             [StatType.DamageTrueAmpRatio, damageAmp]
@@ -458,8 +764,8 @@ export class Item extends Affector {
                             Effect.createDamageEffect(DamageType.Magic, 60, [[StatType.AbilityPower,0.06]]),
                             new Effect(
                                 (gameConfig : GameConfig): GameConfig => {
-                                    return new GameConfig(gameConfig, {
-                                        champStatModifiers: new DefiniteNumberMap<StatType>([
+                                    return GameConfig.transition(gameConfig, {
+                                        champStatModifiers: new NumberMap<StatType>([
                                             [StatType.AbilityPowerAmpRatio, gameConfig.champStatModifiers.get(StatType.AbilityPowerAmpRatio) + 0.04]
                                         ])
                                     });
@@ -484,7 +790,7 @@ export class Item extends Affector {
                         [
                             new Effect(
                                 (gameConfig : GameConfig): GameConfig => {
-                                    return new GameConfig(gameConfig, {
+                                    return GameConfig.transition(gameConfig, {
                                         damageAggregate: gameConfig.damageAggregate * 1.1
                                     });
                                 }
@@ -498,7 +804,7 @@ export class Item extends Affector {
                                 let rawDamage = new Damage(0, 0, gameConfig.targetStatsPostEval.get(StatType.Health) * 0.06);
                                 let effectiveDamage = Damage.multiply(rawDamage, gameConfig.defenseCoefficients);
                                 
-                                return new GameConfig(gameConfig, {
+                                return GameConfig.transition(gameConfig, {
                                     damageAggregate: gameConfig.damageAggregate + effectiveDamage.total
                                 });
                             })
@@ -517,10 +823,10 @@ export class Item extends Affector {
                         [
                             new Effect(
                                 (gameConfig: GameConfig): GameConfig => {
-                                    return new GameConfig(gameConfig, {
-                                        targetStatModifiers: DefiniteNumberMap.sumPerKey(
+                                    return GameConfig.transition(gameConfig, {
+                                        targetStatModifiers: NumberMap.sumPerKey(
                                             gameConfig.targetStatModifiers,
-                                            new DefiniteNumberMap<StatType>([[StatType.MagicResistReductionDebuffFlat, 10]])
+                                            new NumberMap<StatType>([[StatType.MagicResistReductionDebuffFlat, 10]])
                                         )
                                     });
                                 },
@@ -537,7 +843,7 @@ export class Item extends Affector {
                                 let rawDamage = new Damage(gameConfig.targetStatsPostEval.get(StatType.Health) * 0.1, 0, 0);
                                 let effectiveDamage = Damage.multiply(rawDamage, gameConfig.defenseCoefficients);
                                 
-                                return new GameConfig(gameConfig, {
+                                return GameConfig.transition(gameConfig, {
                                     damageAggregate: gameConfig.damageAggregate + effectiveDamage.total
                                 });
                             })
@@ -549,10 +855,10 @@ export class Item extends Affector {
                             new Effect((gameConfig: GameConfig): GameConfig => {
                                 let damageAmp = 0.2;
 
-                                return new GameConfig(gameConfig, {
-                                    champStatModifiers: DefiniteNumberMap.sumPerKey(
+                                return GameConfig.transition(gameConfig, {
+                                    champStatModifiers: NumberMap.sumPerKey(
                                         gameConfig.champStatModifiers,
-                                        new DefiniteNumberMap<StatType>([
+                                        new NumberMap<StatType>([
                                             [StatType.DamageMagicAmpRatio, damageAmp],
                                             [StatType.DamageTrueAmpRatio, damageAmp]
                                         ])
@@ -741,22 +1047,24 @@ export class Keystone extends Runestone {
 export class Shard extends Rune {
 }
 
-export class RuneBranch<T extends Rune = Rune> {
+export class RuneBranch<T extends Rune = Rune> extends Noncloneable {
     readonly tree: RuneTree;
     readonly runes: T[] = [];
 
     constructor(tree: RuneTree) {
+        super();
         this.tree = tree;
     }
 }
 
-export class RuneTree<T extends Rune = Rune> {
+export class RuneTree<T extends Rune = Rune> extends Noncloneable {
     readonly id: number;
     readonly icon: string;
     readonly name: string;
     readonly branches: RuneBranch[] = [];
 
     constructor(id: number, name: string, icon: string) {
+        super();
         this.id = id;
         this.name = name;
         this.icon = icon;
@@ -901,7 +1209,7 @@ export class RuneTree<T extends Rune = Rune> {
 
                         damage = Damage.multiply(damage, gameConfig.defenseCoefficients);
 
-                        return new GameConfig(gameConfig, {
+                        return GameConfig.transition(gameConfig, {
                             damageAggregate: gameConfig.damageAggregate + damage.total
                         });
                     })
@@ -941,7 +1249,7 @@ export class RuneTree<T extends Rune = Rune> {
 
                         damage = Damage.multiply(damage, gameConfig.defenseCoefficients);
 
-                        return new GameConfig(gameConfig, {
+                        return GameConfig.transition(gameConfig, {
                             damageAggregate: gameConfig.damageAggregate + damage.total
                         });
                     })
@@ -981,7 +1289,7 @@ export class RuneTree<T extends Rune = Rune> {
 
                         damage = Damage.multiply(damage, gameConfig.defenseCoefficients);
 
-                        return new GameConfig(gameConfig, {
+                        return GameConfig.transition(gameConfig, {
                             damageAggregate: gameConfig.damageAggregate + damage.total
                         });
                     })
@@ -1023,19 +1331,29 @@ export class RuneTree<T extends Rune = Rune> {
     }
 }
 
-export class Champion implements Entity {
-    readonly baseStats: DefiniteNumberMap<StatType>;
-    readonly statGrowthCoefficients: DefiniteNumberMap<StatType>;
+export class Champion extends Noncloneable implements Entity {
+    readonly name: string;
+    readonly icon: string;
+    readonly adaptiveType: AdaptiveType;
+    readonly baseStats: NumberMap<StatType>;
+    readonly statGrowthCoefficients: NumberMap<StatType>;
+    readonly abilities: Ability[];
 
     constructor(
-        readonly name: string,
-        readonly icon: string,
-        readonly abilities: Ability[],
+        name: string,
+        icon: string,
+        adaptiveType: AdaptiveType,
         baseStats: Iterable<readonly [StatType, number]>,
-        statGrowthCoefficients: Iterable<readonly [StatType, number]>
+        statGrowthCoefficients: Iterable<readonly [StatType, number]>,
+        abilities: Ability[],
     ) {
-        this.baseStats = new DefiniteNumberMap<StatType>(baseStats);
-        this.statGrowthCoefficients = new DefiniteNumberMap<StatType>(statGrowthCoefficients);
+        super();
+        this.name = name;
+        this.icon = icon;
+        this.adaptiveType = adaptiveType;
+        this.baseStats = new NumberMap<StatType>(baseStats);
+        this.statGrowthCoefficients = new NumberMap<StatType>(statGrowthCoefficients);
+        this.abilities = abilities;
 
         Champion.all.push(this);
     }
@@ -1046,6 +1364,26 @@ export class Champion implements Entity {
         Ahri: new Champion(
             "Ahri", 
             "dragontail-img/champion/Ahri.png", 
+            AdaptiveType.Magic,
+            [
+                [StatType.Armor, 21],
+                [StatType.AttackDamageBase, 53],
+                [StatType.Health, 590],
+                [StatType.HealthRegenPer5sec, 2.5],
+                [StatType.MoveSpeedBase, 330],
+                [StatType.MagicResistance, 30],
+                [StatType.Mana, 418],
+                [StatType.ManaRegenPer5sec, 8],
+            ], 
+            [
+                [StatType.Armor, 4.2],
+                [StatType.AttackDamageBase, 3],
+                [StatType.Health, 104],
+                [StatType.HealthRegenPer5sec, 0.6],
+                [StatType.MagicResistance, 1.3],
+                [StatType.Mana, 25],
+                [StatType.ManaRegenPer5sec, 0.8],
+            ], 
             [
                 new Ability("Orb of Deception", "dragontail-img/spell/AhriQ.png", [], [
                     [
@@ -1094,30 +1432,11 @@ export class Champion implements Entity {
                     [ Effect.createDamageEffect(DamageType.Magic, 175, [[StatType.AbilityPower, 0.35]]) ]
                 ]),
             ], 
-            [
-                [StatType.Armor, 21],
-                [StatType.AttackDamageBase, 53],
-                [StatType.Health, 590],
-                [StatType.HealthRegenPer5sec, 2.5],
-                [StatType.MoveSpeedBase, 330],
-                [StatType.MagicResistance, 30],
-                [StatType.Mana, 418],
-                [StatType.ManaRegenPer5sec, 8],
-            ], 
-            [
-                [StatType.Armor, 4.2],
-                [StatType.AttackDamageBase, 3],
-                [StatType.Health, 104],
-                [StatType.HealthRegenPer5sec, 0.6],
-                [StatType.MagicResistance, 1.3],
-                [StatType.Mana, 25],
-                [StatType.ManaRegenPer5sec, 0.8],
-            ]
         ),
         Sylas: new Champion(
             "Sylas", 
             "dragontail-img/champion/Sylas.png", 
-            [], 
+            AdaptiveType.Magic,
             [
                 [StatType.Armor, 29],
                 [StatType.AttackDamageBase, 61],
@@ -1136,34 +1455,30 @@ export class Champion implements Entity {
                 [StatType.Mana, 70],
                 [StatType.MagicResistance, 2.55],
                 [StatType.ManaRegenPer5sec, 0.8],
-            ]
+            ],
+            [], 
         ),
     } as const;
 }
 
-export class ItemSlot {
-    item: Item;
-    rank: number;
+export class ItemSlot extends Cloner<ItemSlot> {
+    item = $state(Item.nothing);
+    rank = $state(0);
 
     constructor(blueprint: ItemSlot|null = null, newValues: Partial<ItemSlot> = {}) {
-        let oldValues 
-        = blueprint instanceof ItemSlot ? {
-            item: blueprint.item,
-            rank: blueprint.rank
-        } : {
-            item: Item.nothing,
-            rank: 0
-        };
+        super();
+        this.initializeFrom(blueprint, newValues);
+    }
 
-        this.item = $state(newValues.item ?? oldValues.item);
-        this.rank = $state(newValues.rank ?? oldValues.rank);
+    protected createClonePrototype(): ItemSlot {
+        return new ItemSlot();
     }
 }
 
 export type ItemSlotSet
 = [ ItemSlot, ItemSlot, ItemSlot, ItemSlot, ItemSlot, ItemSlot ];
 
-export class RuneSet {
+export class RuneSet extends Cloner<RuneSet> {
     private _primaryTree = $state<RuneTree>(RuneTree.all[1]);
     private _secondaryTree = $state<RuneTree>(RuneTree.all[2]);
     private _primaries = $state<[Rune, Rune, Rune, Rune]>([Rune.nothing, Rune.nothing, Rune.nothing, Rune.nothing]);
@@ -1171,13 +1486,12 @@ export class RuneSet {
     private _shards = $state<[Rune, Rune, Rune]>([Rune.nothing, Rune.nothing, Rune.nothing]);
 
     constructor(blueprint: RuneSet|null = null) {
-        if (!blueprint) {
-            return;
-        }
+        super();
+        this.initializeFrom(blueprint);
+    }
 
-        blueprint._primaries.forEach(rune => this.togglePrimaryRune(rune));
-        blueprint._secondaries.forEach(rune => this.toggleSecondaryRune(rune));
-        blueprint._shards.forEach(rune => this.toggleShard(rune));
+    protected createClonePrototype(): RuneSet {
+        return new RuneSet();
     }
 
     get equippedRunes(): ReadonlyArray<Rune> { return [...this._primaries, ...this._secondaries, ...this._shards].filter(rune => rune != Rune.nothing); }
@@ -1290,44 +1604,22 @@ export class RuneSet {
     }
 }
 
-export class BuildConfig {
-    itemSlots: ItemSlotSet;
-    runeSet: RuneSet;
-    quest: Quest;
-    affectorQueue: Affector[];
+export class BuildConfig extends Cloner<BuildConfig> {
+    itemSlots = $state([
+        new ItemSlot(), new ItemSlot(), new ItemSlot(),
+        new ItemSlot(), new ItemSlot(), new ItemSlot()
+    ]);
+    runeSet = $state(new RuneSet());
+    quest = $state(Quest.nothing);
+    affectorQueue = $state(new Array<Affector>());
     
     constructor(blueprint?: BuildConfig, newValues: Partial<BuildConfig> = {}) {
-        let oldValues 
-        = blueprint instanceof BuildConfig ? {
-            itemSet: [
-                new ItemSlot(blueprint.itemSlots[0]),
-                new ItemSlot(blueprint.itemSlots[1]),
-                new ItemSlot(blueprint.itemSlots[2]),
-                new ItemSlot(blueprint.itemSlots[3]),
-                new ItemSlot(blueprint.itemSlots[4]),
-                new ItemSlot(blueprint.itemSlots[5])
-            ] as ItemSlotSet,
-            runeSet: new RuneSet(blueprint.runeSet),
-            affectorQueue: blueprint.affectorQueue,
-            quest: blueprint.quest,
-        } : {
-            itemSet: [
-                new ItemSlot(), 
-                new ItemSlot(), 
-                new ItemSlot(), 
-                new ItemSlot(), 
-                new ItemSlot(), 
-                new ItemSlot()
-            ] as ItemSlotSet,
-            runeSet: new RuneSet(),
-            affectorQueue: [],
-            quest: Quest.nothing,
-        };
+        super();
+        this.initializeFrom(blueprint, newValues);
+    }
 
-        this.itemSlots = $state(newValues.itemSlots ?? oldValues.itemSet);
-        this.runeSet = $state(newValues.runeSet ?? oldValues.runeSet);
-        this.quest = $state(newValues.quest ?? oldValues.quest);
-        this.affectorQueue = $state([...(newValues.affectorQueue ?? oldValues.affectorQueue)]);
+    protected createClonePrototype(): BuildConfig {
+        return new BuildConfig();
     }
 
     get items(): Item[] { return this.itemSlots.map(itemConfig => itemConfig.item).filter(item => item != null); }
@@ -1347,165 +1639,190 @@ export class BuildConfig {
         return cost;
     }
 
-    get buildStats(): DefiniteNumberMap<StatType> {
+    get buildStats(): NumberMap<StatType> {
         let affectors = [...this.items, ...this.runeSet.equippedRunes, this.quest];
-        return DefiniteNumberMap.sumPerKey(...affectors.map(affector => affector.stats));
+        return NumberMap.sumPerKey(...affectors.map(affector => affector.stats));
     }
 }
 
-export class GameOrigin {constructor(
-        public readonly build: BuildConfig,
-        public readonly champBaseStats: DefiniteNumberMap<StatType>,
-        public readonly targetBaseStats: DefiniteNumberMap<StatType>
+export class GameOrigin {
+    constructor(
+        public readonly build: BuildConfig = new BuildConfig(),
+        public readonly champBaseStats: NumberMap<StatType> = new NumberMap<StatType>(),
+        public readonly targetBaseStats: NumberMap<StatType> = new NumberMap<StatType>(),
+        public readonly champAdaptiveType: AdaptiveType = AdaptiveType.Magic,
+        public readonly targetAdaptiveType: AdaptiveType = AdaptiveType.Magic,
     ) {
     }
 }
 
-export class GameConfig {
-    readonly origin: GameOrigin;
-    readonly champStatModifiers: DefiniteNumberMap<StatType>;
-    readonly targetStatModifiers: DefiniteNumberMap<StatType>;
-    readonly adaptiveType: AdaptiveType;
-    readonly targetAdaptiveType: AdaptiveType;
-    readonly damageAggregate: number;
+const gameConfigTransitionTarget = Symbol("GameConfig transition target");
 
-    readonly statsPostEval: DefiniteNumberMap<StatType>;
-    readonly targetStatsPostEval: DefiniteNumberMap<StatType>;
-    readonly defenseCoefficients: Damage;
+export class GameConfig extends Cloner<GameConfig> {
+    readonly origin = new GameOrigin();
+    readonly champStatModifiers = new NumberMap<StatType>();
+    readonly targetStatModifiers = new NumberMap<StatType>();
+    readonly adaptiveType: AdaptiveType = AdaptiveType.Physical;
+    readonly targetAdaptiveType: AdaptiveType = AdaptiveType.Physical;
+    readonly damageAggregate: number = 0;
 
-    constructor(blueprint: GameConfig|null = null, newValues: Partial<GameConfig> = {}) {
-        let oldValues
-        = blueprint instanceof GameConfig ? {
-            originGameConfig: blueprint.origin,
-            champStatModifiers: blueprint.champStatModifiers,
-            targetStatModifiers: blueprint.targetStatModifiers,
-            adaptiveType: blueprint.adaptiveType,
-            targetAdaptiveType: blueprint.targetAdaptiveType,
-            damageAggregate: blueprint.damageAggregate
-        } : {
-            originGameConfig: new GameOrigin(
-                new BuildConfig(),
-                new DefiniteNumberMap<StatType>(),
-                new DefiniteNumberMap<StatType>()
-            ),
-            champStatModifiers: new DefiniteNumberMap<StatType>(),
-            targetStatModifiers: new DefiniteNumberMap<StatType>(),
-            adaptiveType: AdaptiveType.Physical,
-            targetAdaptiveType: AdaptiveType.Physical,
-            damageAggregate: 0
-        };
+    #statsPostEval = new NumberMap<StatType>();
+    #targetStatsPostEval = new NumberMap<StatType>();
+    #defenseCoefficients = new Damage(0, 0, 0);
 
-        this.origin = newValues.origin ?? oldValues.originGameConfig;
-        this.champStatModifiers = newValues.champStatModifiers ?? oldValues.champStatModifiers;
-        this.targetStatModifiers = newValues.targetStatModifiers ?? oldValues.targetStatModifiers;
-        this.adaptiveType = newValues.adaptiveType ?? oldValues.adaptiveType;
-        this.targetAdaptiveType = newValues.targetAdaptiveType ?? oldValues.targetAdaptiveType;
-        this.damageAggregate = newValues.damageAggregate ?? oldValues.damageAggregate;
-        
+    get statsPostEval(): NumberMap<StatType> { return this.#statsPostEval; }
+    get targetStatsPostEval(): NumberMap<StatType> { return this.#targetStatsPostEval; }
+    get defenseCoefficients(): Damage { return this.#defenseCoefficients; }
 
-        this.statsPostEval 
-        = (newValues.champStatModifiers || !blueprint) ? 
-        DefiniteNumberMap.sumPerKey(this.origin.champBaseStats, this.champStatModifiers, this.origin.build.buildStats) : 
-        blueprint.statsPostEval;
-        
-        if (newValues.champStatModifiers || !blueprint) {
-            const apAmpRatio: number = this.statsPostEval.get(StatType.AbilityPowerAmpRatio);
-            let ap: number = this.statsPostEval.get(StatType.AbilityPower) * (1 + apAmpRatio);
+    constructor(
+        blueprint: GameConfig|null = null,
+        newValues: Partial<GameConfig> = {},
+        transitionTarget?: typeof gameConfigTransitionTarget
+    ) {
+        super();
+        if (transitionTarget !== gameConfigTransitionTarget) {
+            this.initializeFrom(blueprint instanceof GameConfig ? blueprint : null, newValues);
+        }
+    }
 
-            const adBase: number = this.statsPostEval.get(StatType.AttackDamageBase);
-            const adBonusAmpRatio: number = this.statsPostEval.get(StatType.AttackDamageBonusFlatAmpRatio);
-            let adBonus: number = this.statsPostEval.get(StatType.AttackDamageBonusFlat) * (1 + adBonusAmpRatio);
+    protected override createClonePrototype(): GameConfig {
+        return new GameConfig(null, {}, gameConfigTransitionTarget);
+    }
 
-            const adaptiveForce: number = this.statsPostEval.get(StatType.AdaptiveForce);
-            
-            if (adBonus != ap) {
-                this.adaptiveType = adBonus > ap ? AdaptiveType.Physical : AdaptiveType.Magic;
+    /** Effect transitions share unchanged inputs and derived maps; treat them as immutable. */
+    static transition(previous: GameConfig, updates: Partial<GameConfig>): GameConfig {
+        const next = new GameConfig(null, {}, gameConfigTransitionTarget);
+        Object.assign(next, {
+            origin: previous.origin,
+            champStatModifiers: previous.champStatModifiers,
+            targetStatModifiers: previous.targetStatModifiers,
+            adaptiveType: previous.adaptiveType,
+            targetAdaptiveType: previous.targetAdaptiveType,
+            damageAggregate: previous.damageAggregate
+        });
+        next.#statsPostEval = previous.#statsPostEval;
+        next.#targetStatsPostEval = previous.#targetStatsPostEval;
+        next.#defenseCoefficients = previous.#defenseCoefficients;
+
+        let championStatsChanged = false;
+        let targetStatsChanged = false;
+        const inputKeys = [
+            "origin",
+            "champStatModifiers",
+            "targetStatModifiers",
+            "adaptiveType",
+            "targetAdaptiveType",
+            "damageAggregate"
+        ] as const;
+        const nextValues = next as unknown as Record<PropertyKey, unknown>;
+
+        for (const key of inputKeys) {
+            const value = updates[key];
+            if (value === undefined) {
+                continue;
             }
 
-            if (this.adaptiveType === AdaptiveType.Magic) {
-                ap += adaptiveForce * (1 + apAmpRatio);
+            nextValues[key] = cloneValue(value);
+            if (key === "origin" || key === "champStatModifiers") {
+                championStatsChanged = true;
             }
-            else {
-                adBonus += adaptiveForce * 0.6 * (1 + adBonusAmpRatio);
+            if (key === "origin" || key === "targetStatModifiers") {
+                targetStatsChanged = true;
             }
-
-            const speedBase: number = this.origin.champBaseStats.get(StatType.MoveSpeedBase);
-            const speedFlatBonus: number = this.statsPostEval.get(StatType.MoveSpeedBonusFlat);
-            const speedAmpRatio: number = this.statsPostEval.get(StatType.MoveSpeedAmpRatio);
-            let speedSubtotal: number = (speedBase + speedFlatBonus) * (1 + speedAmpRatio);
-            let speedComponentUncapped: number = Math.min(415, speedSubtotal);
-            let speedComponentCappedWeakly: number = 0.8 * (Math.max(0, Math.min(490, speedSubtotal) - 415));
-            let speedComponentCappedStrongly: number = 0.5 * Math.max(0, speedSubtotal - 490);
-            let speedTotal: number = speedComponentUncapped + speedComponentCappedWeakly + speedComponentCappedStrongly;
-
-            this.statsPostEval.set(StatType.AbilityPower, ap);
-            this.statsPostEval.set(StatType.AttackDamageBonusFlat, adBonus);
-            this.statsPostEval.set(StatType.AttackDamageTotal, adBase + adBonus);
-            this.statsPostEval.set(StatType.MoveSpeedTotal, speedTotal);
         }
 
+        if (championStatsChanged || targetStatsChanged) {
+            next.updateDerivedValues(championStatsChanged, targetStatsChanged);
+        }
+        return next;
+    }
 
-        this.targetStatsPostEval 
-        = (newValues.targetStatModifiers || !blueprint) ?
-        DefiniteNumberMap.sumPerKey(this.origin.targetBaseStats, this.targetStatModifiers) :
-        blueprint.targetStatsPostEval;
-        
-        if (newValues.targetStatModifiers || !blueprint) {
-            const apAmpRatio: number = this.targetStatsPostEval.get(StatType.AbilityPowerAmpRatio);
-            let ap: number = this.targetStatsPostEval.get(StatType.AbilityPower) * (1 + apAmpRatio);
+    protected override afterClone(): void {
+        this.updateDerivedValues(true, true);
+    }
 
-            const adBase: number = this.targetStatsPostEval.get(StatType.AttackDamageBase);
-            const adBonusAmpRatio: number = this.targetStatsPostEval.get(StatType.AttackDamageBonusFlatAmpRatio);
-            let adBonus: number = this.targetStatsPostEval.get(StatType.AttackDamageBonusFlat) * (1 + adBonusAmpRatio);
-
-            const adaptiveForce: number = this.targetStatsPostEval.get(StatType.AdaptiveForce);
-            
-            if (adBonus != ap) {
-                this.targetAdaptiveType = adBonus > ap ? AdaptiveType.Physical : AdaptiveType.Magic;
-            }
-
-            if (this.targetAdaptiveType === AdaptiveType.Magic) {
-                ap += adaptiveForce * (1 + apAmpRatio);
-            }
-            else {
-                adBonus += adaptiveForce * 0.6 * (1 + adBonusAmpRatio);
-            }
-
-            const speedBase: number = this.origin.targetBaseStats.get(StatType.MoveSpeedBase);
-            const speedFlatBonus: number = this.targetStatsPostEval.get(StatType.MoveSpeedBonusFlat);
-            const speedAmpRatio: number = this.targetStatsPostEval.get(StatType.MoveSpeedAmpRatio);
-            let speedSubtotal: number = (speedBase + speedFlatBonus) * (1 + speedAmpRatio);
-            let speedComponentUncapped: number = Math.min(415, speedSubtotal);
-            let speedComponentCappedWeakly: number = 0.8 * (Math.max(0, Math.min(490, speedSubtotal) - 415));
-            let speedComponentCappedStrongly: number = 0.5 * Math.max(0, speedSubtotal - 490);
-            let speedTotal: number = speedComponentUncapped + speedComponentCappedWeakly + speedComponentCappedStrongly;
-
-            this.targetStatsPostEval.set(StatType.AbilityPower, ap);
-            this.targetStatsPostEval.set(StatType.AttackDamageBonusFlat, adBonus);
-            this.targetStatsPostEval.set(StatType.AttackDamageTotal, adBase + adBonus);
-            this.targetStatsPostEval.set(StatType.MoveSpeedTotal, speedTotal);
+    private updateDerivedValues(
+        championStatsChanged: boolean,
+        targetStatsChanged: boolean
+    ): void {
+        if (championStatsChanged) {
+            this.#statsPostEval = GameConfig.evaluateFinalStats(
+                this.origin.champAdaptiveType,
+                this.origin.champBaseStats,
+                this.champStatModifiers,
+                this.origin.build.buildStats
+            );
         }
 
+        if (targetStatsChanged) {
+            this.#targetStatsPostEval = GameConfig.evaluateFinalStats(
+                this.origin.targetAdaptiveType,
+                this.origin.targetBaseStats,
+                this.targetStatModifiers
+            );
+        }
 
-        this.defenseCoefficients 
-        = (newValues.champStatModifiers || newValues.targetStatModifiers) || !blueprint ?
-        new Damage(
-            1, 
-            Damage.calculateDefenseCoefficient(
-                this.targetStatsPostEval.get(StatType.Armor),
-                this.targetStatsPostEval.get(StatType.ArmorReductionDebuffFlat),
-                this.targetStatsPostEval.get(StatType.ArmorReductionDebuffRatio),
-                this.statsPostEval.get(StatType.ArmorPenetrationRatio),
-                this.statsPostEval.get(StatType.ArmorPenetrationFlat)
-            ),
-            Damage.calculateDefenseCoefficient(
-                this.targetStatsPostEval.get(StatType.MagicResistance),
-                this.targetStatsPostEval.get(StatType.MagicResistReductionDebuffFlat),
-                this.targetStatsPostEval.get(StatType.MagicResistReductionDebuffRatio),
-                this.statsPostEval.get(StatType.MagicPenetrationRatio),
-                this.statsPostEval.get(StatType.MagicPenetrationFlat)
-            )
-        ) : blueprint.defenseCoefficients;
+        if (championStatsChanged || targetStatsChanged) {
+            this.#defenseCoefficients = new Damage(
+                1,
+                Damage.calculateDefenseCoefficient(
+                    this.#targetStatsPostEval.get(StatType.Armor),
+                    this.#targetStatsPostEval.get(StatType.ArmorReductionDebuffFlat),
+                    this.#targetStatsPostEval.get(StatType.ArmorReductionDebuffRatio),
+                    this.#statsPostEval.get(StatType.ArmorPenetrationRatio),
+                    this.#statsPostEval.get(StatType.ArmorPenetrationFlat)
+                ),
+                Damage.calculateDefenseCoefficient(
+                    this.#targetStatsPostEval.get(StatType.MagicResistance),
+                    this.#targetStatsPostEval.get(StatType.MagicResistReductionDebuffFlat),
+                    this.#targetStatsPostEval.get(StatType.MagicResistReductionDebuffRatio),
+                    this.#statsPostEval.get(StatType.MagicPenetrationRatio),
+                    this.#statsPostEval.get(StatType.MagicPenetrationFlat)
+                )
+            );
+        }
+    }
+
+    static evaluateFinalStats(
+        champAdaptiveType: AdaptiveType,
+        champBaseStats: NumberMap<StatType>,
+        champStatModifiers: NumberMap<StatType>,
+        buildStats: NumberMap<StatType> = new NumberMap<StatType>
+    ): NumberMap<StatType> {
+        let stats = NumberMap.sumPerKey(champBaseStats, champStatModifiers, buildStats);
+
+        const apAmpRatio: number = stats.get(StatType.AbilityPowerAmpRatio);
+        let ap: number = stats.get(StatType.AbilityPower) * (1 + apAmpRatio);
+
+        const adBase: number = stats.get(StatType.AttackDamageBase);
+        const adBonusAmpRatio: number = stats.get(StatType.AttackDamageBonusFlatAmpRatio);
+        let adBonus: number = stats.get(StatType.AttackDamageBonusFlat) * (1 + adBonusAmpRatio);
+
+        const adaptiveForce: number = stats.get(StatType.AdaptiveForce);
+        const adaptiveType = adBonus != ap ? champAdaptiveType : (adBonus > ap ? AdaptiveType.Physical : AdaptiveType.Magic);
+
+        if (adaptiveType === AdaptiveType.Magic) {
+            ap += adaptiveForce * (1 + apAmpRatio);
+        }
+        else {
+            adBonus += adaptiveForce * 0.6 * (1 + adBonusAmpRatio);
+        }
+
+        const speedBase: number = champBaseStats.get(StatType.MoveSpeedBase);
+        const speedFlatBonus: number = stats.get(StatType.MoveSpeedBonusFlat);
+        const speedAmpRatio: number = stats.get(StatType.MoveSpeedAmpRatio);
+        let speedSubtotal: number = (speedBase + speedFlatBonus) * (1 + speedAmpRatio);
+        let speedComponentUncapped: number = Math.min(415, speedSubtotal);
+        let speedComponentCappedWeakly: number = 0.8 * (Math.max(0, Math.min(490, speedSubtotal) - 415));
+        let speedComponentCappedStrongly: number = 0.5 * Math.max(0, speedSubtotal - 490);
+        let speedTotal: number = speedComponentUncapped + speedComponentCappedWeakly + speedComponentCappedStrongly;
+
+        stats.set(StatType.AbilityPower, ap);
+        stats.set(StatType.AttackDamageBonusFlat, adBonus);
+        stats.set(StatType.AttackDamageTotal, adBase + adBonus);
+        stats.set(StatType.MoveSpeedTotal, speedTotal);
+
+        return stats;
     }
 
     static processEffects(origin: GameOrigin, effectQueue: Effect[]) {
@@ -1558,12 +1875,12 @@ export class DiffMap extends DefiniteMap<BuildConfig,GameDiff> {
     }
 }
 
-export function calculateBaseStats(champ: Champion, level: number): DefiniteNumberMap<StatType> {
+export function calculateBaseStats(champ: Champion, level: number): NumberMap<StatType> {
     let champLevelUps = Math.max(0, level - 1);
     let growthCoeffecient = champLevelUps * (0.7025 + (0.0175 * champLevelUps));
     
     let growthStats 
-    = new DefiniteNumberMap(champ.statGrowthCoefficients.entries().map(statType_statCoefficient => {
+    = new NumberMap(champ.statGrowthCoefficients.entries().map(statType_statCoefficient => {
         let statType = statType_statCoefficient[0];
         let statCoefficient = statType_statCoefficient[1];
         
@@ -1571,7 +1888,7 @@ export function calculateBaseStats(champ: Champion, level: number): DefiniteNumb
     }));
     
     let champBaseStats 
-    = DefiniteNumberMap.sumPerKey(new DefiniteNumberMap<StatType>([[StatType.ChampionLevelUps, champLevelUps]]), champ.baseStats, growthStats);
+    = NumberMap.sumPerKey(new NumberMap<StatType>([[StatType.ChampionLevelUps, champLevelUps]]), champ.baseStats, growthStats);
 
     return champBaseStats;
 }
@@ -1579,8 +1896,8 @@ export function calculateBaseStats(champ: Champion, level: number): DefiniteNumb
 export class DiffAtlas extends DefiniteMap<Affector|null, DiffMap> {
     constructor(
         champ: Champion,
-        abilityRanks: DefiniteNumberMap<Ability>,
-        targetBaseStats: DefiniteNumberMap<StatType>,
+        abilityRanks: NumberMap<Ability>,
+        targetBaseStats: NumberMap<StatType>,
         buildConfigs: BuildConfig[]
     ) {
         let champLevel = abilityRanks.values().reduce((a,b) => a+b, 0);
@@ -1592,28 +1909,56 @@ export class DiffAtlas extends DefiniteMap<Affector|null, DiffMap> {
         ));
 
         let unbuiltOrigin = new GameOrigin(new BuildConfig(), champBaseStats, targetBaseStats);
-        
-        let affectorQueueDiffMap 
-        = new DiffMap(buildConfigs.map(
-            (buildConfig): [BuildConfig, GameDiff] => {
+        let effectIds = new WeakMap<Effect, number>();
+        let nextEffectId = 0;
+        let getEffectQueueKey = (effects: Effect[]): string => effects.map(effect => {
+            let id = effectIds.get(effect);
+            if (id === undefined) {
+                id = nextEffectId++;
+                effectIds.set(effect, id);
+            }
+            return id;
+        }).join(",");
 
-                let builtEffects 
-                = buildConfig.affectorQueue.flatMap((affector): Effect[] => 
-                    affector instanceof Ability ? effectsPerAbility.get(affector) : 
-                    affector instanceof Item ? affector.effectsPerRank[buildConfig.itemSlots.find(itemConfig => itemConfig.item == affector)?.rank ?? 0] : 
-                    affector.effectsPerRank[0]
-                );
+        let buildContexts = buildConfigs.map(buildConfig => {
+            let itemRanks = new Map<Item, number>();
+            for (const itemConfig of buildConfig.itemSlots) {
+                if (!itemRanks.has(itemConfig.item)) {
+                    itemRanks.set(itemConfig.item, itemConfig.rank);
+                }
+            }
 
-                let unbuiltEffects 
-                = buildConfig.affectorQueue
+            let builtEffects = buildConfig.affectorQueue.flatMap((affector): Effect[] =>
+                affector instanceof Ability ? effectsPerAbility.get(affector) :
+                affector instanceof Item ? affector.effectsPerRank[itemRanks.get(affector) ?? 0] :
+                affector.effectsPerRank[0]
+            );
+            let unbuiltEffects = buildConfig.affectorQueue
                 .filter(affector => !(affector instanceof Item))
-                .flatMap(affector => 
+                .flatMap(affector =>
                     affector instanceof Ability ? effectsPerAbility.get(affector) :
                     affector.effectsPerRank[0]
                 );
 
-                let builtGameConfigProcess = GameConfig.processEffects(new GameOrigin(buildConfig, champBaseStats, targetBaseStats), builtEffects);
-                let unbuiltGameConfigProcess = GameConfig.processEffects(unbuiltOrigin, unbuiltEffects);
+            return {
+                buildConfig,
+                origin: new GameOrigin(buildConfig, champBaseStats, targetBaseStats),
+                builtEffects,
+                unbuiltEffects,
+                unbuiltEffectsKey: getEffectQueueKey(unbuiltEffects)
+            };
+        });
+
+        let unbuiltProcesses = new Map<string, ReturnType<typeof GameConfig.processEffects>>();
+        let affectorQueueDiffMap
+        = new DiffMap(buildContexts.map(
+            ({ buildConfig, origin, builtEffects, unbuiltEffects, unbuiltEffectsKey }): [BuildConfig, GameDiff] => {
+                let builtGameConfigProcess = GameConfig.processEffects(origin, builtEffects);
+                let unbuiltGameConfigProcess = unbuiltProcesses.get(unbuiltEffectsKey);
+                if (!unbuiltGameConfigProcess) {
+                    unbuiltGameConfigProcess = GameConfig.processEffects(unbuiltOrigin, unbuiltEffects);
+                    unbuiltProcesses.set(unbuiltEffectsKey, unbuiltGameConfigProcess);
+                }
                 
                 return [buildConfig, DiffAtlas.calculateDiff(unbuiltGameConfigProcess.endGameConfig, builtGameConfigProcess.endGameConfig, builtGameConfigProcess.initialGameConfig)];
             }
@@ -1622,13 +1967,13 @@ export class DiffAtlas extends DefiniteMap<Affector|null, DiffMap> {
         let entries 
         = champ.abilities.map((ability): [Ability, DiffMap] => {
             let abilityEffects = effectsPerAbility.get(ability);
+            let unbuiltGameConfigProcess = GameConfig.processEffects(unbuiltOrigin, abilityEffects);
             
             let diffMap = new DiffMap( 
-                buildConfigs.map((buildConfig): [BuildConfig, GameDiff] => {
-                    let endBuiltGameConfig = GameConfig.processEffects(new GameOrigin(buildConfig, champBaseStats, targetBaseStats), abilityEffects);
-                    let endUnbuiltGameConfig = GameConfig.processEffects(unbuiltOrigin, abilityEffects);
+                buildContexts.map(({ buildConfig, origin }): [BuildConfig, GameDiff] => {
+                    let endBuiltGameConfig = GameConfig.processEffects(origin, abilityEffects);
                     
-                    return [buildConfig, DiffAtlas.calculateDiff(endUnbuiltGameConfig.endGameConfig, endBuiltGameConfig.endGameConfig, endBuiltGameConfig.initialGameConfig)];
+                    return [buildConfig, DiffAtlas.calculateDiff(unbuiltGameConfigProcess.endGameConfig, endBuiltGameConfig.endGameConfig, endBuiltGameConfig.initialGameConfig)];
                 })
             );
 

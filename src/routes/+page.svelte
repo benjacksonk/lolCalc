@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Ability, BuildConfig, DefiniteNumberMap, StatType, type GameDiff, Champion, DiffAtlas, Affector, DiffMap } from "$lib/types.svelte";
+    import { Ability, BuildConfig, NumberMap, StatType, type GameDiff, Champion, DiffAtlas, Affector, DiffMap } from "$lib/types.svelte";
     import { SvelteSet } from "svelte/reactivity";
     import UiAffectorSequence from "../UiAffectorSequence.svelte";
     import UiBuildSpec from "../UiBuildSpec.svelte";
@@ -10,11 +10,11 @@
     let champ: Champion 
     = $state(Champion.all[0]);
 
-    let abilityRanks: DefiniteNumberMap<Ability>
-    = $state(new DefiniteNumberMap());
+    let abilityRanks: NumberMap<Ability>
+    = $state(new NumberMap());
 
-    let targetBaseStats: DefiniteNumberMap<StatType>
-    = $state(new DefiniteNumberMap());
+    let targetBaseStats: NumberMap<StatType>
+    = $state(new NumberMap());
 
     let buildConfigs: BuildConfig[] 
     = $state([new BuildConfig()]);
