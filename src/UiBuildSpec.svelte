@@ -29,7 +29,7 @@
 
     let initialStats = $derived<[ArrayLike<[string, number]>, ArrayLike<[string, number]>]>([
         new Array<[string, number]>(),
-        derivedGameConfig.statsPostEval.entries().filter(
+        derivedGameConfig.playerStatsPostEval.entries().filter(
             ([statType, magnitude]: [StatType, number]) => 
             ![
                 StatType.AttackDamageBase,

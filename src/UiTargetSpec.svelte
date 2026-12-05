@@ -1,44 +1,40 @@
 <script lang="ts">
-    import { calculateBaseStats, Champion, NumberMap, StatType } from "$lib/types.svelte";
+    import { Champion, NumberMap, StatType } from "$lib/types.svelte";
     import UiIcon from "./UiIcon.svelte";
     import UiPopTipButton from "./UiPopTipButton.svelte";
 
     let {
-        targetBaseStats = $bindable()
+        champBaseStats = $bindable()
     } : {
-        targetBaseStats: NumberMap<StatType>
+        champBaseStats: NumberMap<StatType>
     } = $props();
 
-    let targetChampProfile
-    = $state<Champion>();
+    let level: number = $state(1);
+    let champion: Champion|null = $state(null);
 
-    let targetLevel: number
-    = $state(1);
-
-    let usesCustomProfile: boolean
-    = $derived(targetChampProfile == null);
+    let usesCustomProfile: boolean = $derived(champion == null);
 
     const customTargetChampName = "Custom Target";
 
     function UpdateTargetProfileStats() {
-        if (targetChampProfile == null) {
+        if (champion === null) {
             return;
         }
         
-        targetBaseStats = calculateBaseStats(targetChampProfile, targetLevel);
+        champBaseStats = champion.statsAtLv(level);
     }
 </script>
 
 
 
 <div class="UiTargetSpec">
-    <UiPopTipButton tooltipHeader={targetChampProfile?.name ?? customTargetChampName}>
+    <UiPopTipButton tooltipHeader={champion?.name ?? customTargetChampName}>
         {#snippet trigger({ props })}
         <button { ...props } class="champButton background-none border-none r-min lightSheerBorder">
             <div class="champIconWrapper" class:targetChampIconOverlay={usesCustomProfile}>
                 <UiIcon size={9} 
-                src={targetChampProfile?.icon ?? "https://wiki.leagueoflegends.com/en-us/images/On_Duty%21.png"} 
-                alt={targetChampProfile?.name ?? customTargetChampName}
+                src={champion?.icon ?? "https://wiki.leagueoflegends.com/en-us/images/On_Duty%21.png"} 
+                alt={champion?.name ?? customTargetChampName}
                 />
             </div>
         </button>
@@ -53,14 +49,14 @@
                 style:background="black"
                 onclick={(event) => {
                     event.preventDefault();
-                    targetChampProfile = champ;
+                    champion = champ ?? null;
                     UpdateTargetProfileStats();
                 }}>
                     <div class="champIconWrapper" class:targetChampIconOverlay={!champ}>
                         <UiIcon 
                         size={8}
                         src={champ?.icon ?? "https://wiki.leagueoflegends.com/en-us/images/On_Duty%21.png"} 
-                        alt={targetChampProfile?.name ?? customTargetChampName} 
+                        alt={champion?.name ?? customTargetChampName} 
                         />
                     </div>
                 </button>
@@ -74,9 +70,9 @@
         <label class="control">
             <input type="number" min="1" max="20" class="r-min"
             bind:value={
-                () => targetLevel, 
+                () => level, 
                 (v) => {
-                    targetLevel = v;
+                    level = v;
                     UpdateTargetProfileStats();
                 }
             }
@@ -86,7 +82,7 @@
 
         <label class="control">
             <input type="number" min="0" max="9999" class="r-min"
-            bind:value={() => targetBaseStats.get(StatType.Health), (v) => targetBaseStats.set(StatType.Health, v)}
+            bind:value={() => champBaseStats.get(StatType.Health), (v) => champBaseStats.set(StatType.Health, v)}
             disabled={!usesCustomProfile}
             />
             Health
@@ -94,7 +90,7 @@
         
         <label class="control">
             <input type="number" min="0" max="999" class="r-min"
-            bind:value={() => targetBaseStats.get(StatType.Armor), (v) => targetBaseStats.set(StatType.Armor, v)}
+            bind:value={() => champBaseStats.get(StatType.Armor), (v) => champBaseStats.set(StatType.Armor, v)}
             disabled={!usesCustomProfile}
             />
             Armor
@@ -102,7 +98,7 @@
         
         <label class="control">
             <input type="number" min="0" max="999" class="r-min"
-            bind:value={() => targetBaseStats.get(StatType.MagicResistance), (v) => targetBaseStats.set(StatType.MagicResistance, v)}
+            bind:value={() => champBaseStats.get(StatType.MagicResistance), (v) => champBaseStats.set(StatType.MagicResistance, v)}
             disabled={!usesCustomProfile}
             />
             Magic Resistance

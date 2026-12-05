@@ -34,7 +34,7 @@
 
     function setAbsoluteDiffs(focalDiffMap: DiffMap, focalDiff: GameDiff) {
         let focalBuild 
-        = focalDiff.builtInitialGameConfig.origin.build;
+        = focalDiff.builtInitialGameConfig.origin.playerBuild;
 
         let diffsSharingBuild
         = [diffAtlas.get(null), ...diffAtlas.values()]
@@ -61,7 +61,7 @@
         <div class="champSpecs">
             <UiChampSpec bind:champ bind:abilityRanks/>
             <span>vs</span>
-            <UiTargetSpec bind:targetBaseStats/>
+            <UiTargetSpec bind:champBaseStats={targetBaseStats}/>
         </div>
 
         <div class="diffTable h-stretch"
