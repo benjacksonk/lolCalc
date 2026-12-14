@@ -64,9 +64,6 @@
         gap: 16px;
     }
 
-    .levelControl {
-    }
-
     .champOverview {
         grid-row: 1;
         grid-column: 2;

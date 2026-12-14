@@ -46,11 +46,5 @@
             grid-row: 1 / -1;
         }
 
-        .name {
-        }
-
-        .color {
-            // background-color: colors.hcl(var(--swatch-hue), 5, var(--swatch-lightness));
-        }
     }
 </style>

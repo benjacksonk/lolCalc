@@ -70,8 +70,8 @@
         >
             <div class="toggle damageSwitchControl">
                 <span class="damageSwitchText" class:active={!inPercentages}>Damage</span>
-                <input type="checkbox" bind:checked={inPercentages}/>
-                <label></label>
+                <input id="damage-switch" type="checkbox" bind:checked={inPercentages}/>
+                <label for="damage-switch"></label>
                 <span class="damageSwitchText" class:active={inPercentages}>Health</span>
             </div>
 
@@ -82,7 +82,7 @@
             </div>
 
             <div class="builds">
-                {#each buildConfigs as buildConfig, i}
+                {#each buildConfigs as buildConfig, i (buildConfig)}
                 <div class="buildRow">
                     <button class="button_deleteBuild"
                     onmousedown={(e) => { e.preventDefault(); deleteBuild(buildConfig); }}
@@ -281,15 +281,6 @@
         color: #fff;
 
         .damageSwitchText {
-
-            :first-of-type {
-                text-align: end;
-            }
-
-            :last-of-type {
-                text-align: start;
-            }
-
             &:not(.active) {
                 color: #fff8;
             }
@@ -305,7 +296,11 @@
         position: relative;
         height: max-content;
         display: flex;
-        flex-flow: if($-toggle-is-horizontal, row, column) nowrap;
+        @if $-toggle-is-horizontal {
+            flex-flow: row nowrap;
+        } @else {
+            flex-flow: column nowrap;
+        }
         gap: 0.6em;
         align-items: center;
         box-sizing: border-box;
@@ -314,23 +309,23 @@
             $-toggle-border-shadow-color: #0005;
             $-toggle-border-color: #d59d95; // H=28 C=phi^4 Lr=100cbrt(0.5)
             $-toggle-bg-color: #eb9286; // H=28 C=phi^5 Lr=100sqrt(0.5)
-            $-toggle-box-shadow: if($-toggle-is-horizontal,
-                (
-                    inset 0 0 0 2px $-toggle-border-color,
-                    inset 0.5px 1px 2px 1.76px $-toggle-border-shadow-color
-                ),
-                (
-                    inset 0 0 0 2px $-toggle-border-color,
-                    inset 1px 0.5px 2px 1.76px $-toggle-border-shadow-color
-                )
-            );
+            $-toggle-box-shadow: none;
+            @if $-toggle-is-horizontal {
+                $-toggle-box-shadow: inset 0 0 0 2px $-toggle-border-color, inset 0.5px 1px 2px 1.76px $-toggle-border-shadow-color;
+            } @else {
+                $-toggle-box-shadow: inset 0 0 0 2px $-toggle-border-color, inset 1px 0.5px 2px 1.76px $-toggle-border-shadow-color;
+            }
             
             content: '';
             position: relative;
             display: flex;
             height: $-toggle-bar-height;
             width: $-toggle-bar-width;
-            flex-flow: if($-toggle-is-horizontal, column, row) nowrap;
+            @if $-toggle-is-horizontal {
+                flex-flow: column nowrap;
+            } @else {
+                flex-flow: row nowrap;
+            }
             align-content: center;
             justify-content: center;
             // align-items: center;
@@ -374,25 +369,21 @@
                 $-toggle-border-shadow-color: #0005;
                 $-toggle-border-color: #90ba95; // H=148 C=phi^4 Lr=100cbrt(0.5)
                 $-toggle-bg-color: #7bc185; // H=148 C=phi^5 Lr=100sqrt(0.5)
-                $-toggle-box-shadow: if($-toggle-is-horizontal, 
-                    (
-                        inset 0 0 0 2px $-toggle-border-color,
-                        inset 0.5px 1px 2px 1.76px $-toggle-border-shadow-color, 
-                        inset $-toggle-bar-width 0 $-toggle-bg-color
-                    ),
-                    (
-                        inset 0 0 0 2px $-toggle-border-color,
-                        inset 1px 0.5px 2px 1.76px $-toggle-border-shadow-color, 
-                        inset 0 $-toggle-bar-height $-toggle-bg-color
-                    )
-                );
+                $-toggle-box-shadow: none;
+                @if $-toggle-is-horizontal {
+                    $-toggle-box-shadow: inset 0 0 0 2px $-toggle-border-color, inset 0.5px 1px 2px 1.76px $-toggle-border-shadow-color, inset $-toggle-bar-width 0 $-toggle-bg-color;
+                } @else {
+                    $-toggle-box-shadow: inset 0 0 0 2px $-toggle-border-color, inset 1px 0.5px 2px 1.76px $-toggle-border-shadow-color, inset 0 $-toggle-bar-height $-toggle-bg-color;
+                }
                 box-shadow: $-toggle-box-shadow;
             }
             &:checked + label:after {
-                $-toggle-knob-transform: if($-toggle-is-horizontal,
-                    translatex($-toggle-bar-width - ($-toggle-knob-height * $-toggle-knob-aspect-ratio)),
-                    translatey($-toggle-bar-height - $-toggle-knob-height)
-                );
+                $-toggle-knob-transform: none;
+                @if $-toggle-is-horizontal {
+                    $-toggle-knob-transform: translatex($-toggle-bar-width - ($-toggle-knob-height * $-toggle-knob-aspect-ratio));
+                } @else {
+                    $-toggle-knob-transform: translatey($-toggle-bar-height - $-toggle-knob-height);
+                }
                 content: '%';
                 transform: $-toggle-knob-transform;
             }
@@ -496,11 +487,6 @@
         }
     }
     
-    &:not(:hover) .diffDamage,
-    &:hover .diffBonusDamagePerGold {
-        // visibility: hidden;
-    }
-
     .effectOutcome {
         cursor: default;
         height: 100%;
@@ -552,12 +538,6 @@
         align-items: baseline;
     }
     
-    .operator {
-    }
-    
-    .amount {
-    }
-    
     .context {
         margin-left: 0.125em;
         text-align: left;
@@ -587,10 +567,6 @@
         grid-row: 1 / span 2;
     }
 
-    .sequencesPerBuild {
-        display: grid;
-        grid-template: subgrid / subgrid;
-    }
 
     .negative {
         color: #f88;

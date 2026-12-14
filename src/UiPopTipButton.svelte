@@ -20,12 +20,18 @@
     export const uid = $props.id();
     const popoverId = $derived(`UiPopTipButton-${uid}-popover`);
     let tooltip = $state<UiTooltip>();
+    let popoverOpen = $state(false);
     let triggerProps = $derived({
         // type: "button",
         popovertarget: popoverId,
         interestfor: tooltip?.uid,
         ...trigger
     });
+
+    function handlePopoverToggle(event: Event) {
+        const popover = event.currentTarget as HTMLElement;
+        popoverOpen = popover.matches(":popover-open");
+    }
 </script>
 
 
@@ -34,8 +40,10 @@
     {@render trigger({ props: triggerProps })}
 
     {#if popoverContent}
-    <div popover id={popoverId}>
+    <div popover id={popoverId} ontoggle={handlePopoverToggle}>
+        {#if popoverOpen}
         {@render popoverContent()}
+        {/if}
     </div>
     {/if}
 

@@ -26,12 +26,12 @@ $_anchor-lr: calculate-lr(math.div(11, 52)); // [0-1] anchor point color's light
 $_anchor-cr: 0.52;                           // [0-1] anchor point color's max chroma at $_anchor-lr (relative to $_chroma-max)
 $_chroma-b: log($_anchor-cr, math.div($_anchor-lr, $_lr-vertex));
 @function calculate-chroma-limit($lr) {
-    $c-ratio: if(
-        sass($_lr-vertex > $lr): 
-        math.pow(math.div($lr, $_lr-vertex), $_chroma-b);
-        else: 
-        math.sqrt(math.abs(math.div((1 - $lr) * (1 - math.pow(math.abs(math.div($lr - $_lr-vertex, 1 - $_lr-vertex)), $_chroma-b)), 1 - $_lr-vertex)));
-    );
+    $c-ratio: 0;
+    @if $_lr-vertex > $lr {
+        $c-ratio: math.pow(math.div($lr, $_lr-vertex), $_chroma-b);
+    } @else {
+        $c-ratio: math.sqrt(math.abs(math.div((1 - $lr) * (1 - math.pow(math.abs(math.div($lr - $_lr-vertex, 1 - $_lr-vertex)), $_chroma-b)), 1 - $_lr-vertex)));
+    }
     $chroma-limit: $_chroma-max * $c-ratio;
     @return $chroma-limit;
 }
@@ -59,11 +59,14 @@ $_okclimits: ();
 @function hcl($hue, $c-index, $l-index) {
     $l: list.nth($_okls, 1 + $l-index);
     $c: math.div(list.nth($_okclimits, 1 + $l-index) * (1 + $c-index), 1 + $_c-index-max);
-    $h: if(
-        sass(meta.type-of($hue) == number): $hue; 
-        sass(map.has-key($hues, $hue)): map.get($hues, $hue);
-        else: 0
-    );
+    $h: 0;
+    @if meta.type-of($hue) == number {
+        $h: $hue;
+    } @else if map.has-key($hues, $hue) {
+        $h: map.get($hues, $hue);
+    } @else {
+        $h: 0;
+    }
     @return oklch($l $c $h);
 }
 

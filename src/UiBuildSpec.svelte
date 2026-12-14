@@ -4,6 +4,14 @@
     import UiIcon from "./UiIcon.svelte";
     import UiNamedValueList from "./UiNamedValueList.svelte";
     import UiPopTipButton from "./UiPopTipButton.svelte";
+
+    const merchItems = [...Item.all].sort((a, b) => {
+        if (a == Item.nothing) return -1;
+        if (b == Item.nothing) return 1;
+        if (a.depth !== b.depth) return a.depth - b.depth;
+        if (a.price !== b.price) return a.price - b.price;
+        return a.name.localeCompare(b.name);
+    });
     
     interface Props {
         buildConfigs: BuildConfig[];
@@ -18,14 +26,6 @@
         buildIndex,
         derivedGameConfig,
     }: Props = $props();
-
-    let merchItems = $derived(Item.all
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .sort((a, b) => a.specialRecipe == b.id || a.from.includes(b.id) || b.into.includes(a.id) ? 1 : b.specialRecipe == a.id || b.from.includes(a.id) || a.into.includes(b.id) ? -1 : 0)
-        .sort((a, b) => a.depth - b.depth)
-        .sort((a, b) => a.price - b.price)
-        .sort((a, b) => a == Item.nothing ? -1 : b == Item.nothing ? 1 : 0)
-    );
 
     let initialStats = $derived<[ArrayLike<[string, number]>, ArrayLike<[string, number]>]>([
         new Array<[string, number]>(),
